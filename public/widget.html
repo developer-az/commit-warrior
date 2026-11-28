@@ -7,75 +7,122 @@
   <style>
     :root {
       color-scheme: dark;
-      --ground: #0b0d10;
-      --surface: #15191e;
-      --raised: #20262d;
-      --ink: #f5f7fa;
-      --muted: #a9b1bb;
-      --faint: #8b949e;
-      --data: #3fb950;
-      --heat-0: #20262d;
-      --heat-1: #143a24;
-      --heat-2: #1c6b34;
-      --heat-3: #2a9c45;
+      --card: #111417;
+      --card-2: #1b2026;
+      --ink: #ffffff;
+      --muted: rgba(255, 255, 255, 0.64);
+      --faint: rgba(255, 255, 255, 0.4);
+      --rule: rgba(255, 255, 255, 0.1);
+      --track: rgba(255, 255, 255, 0.14);
+      --accent: #3fd45c;
+      --heat-0: rgba(255, 255, 255, 0.08);
+      --heat-1: rgba(63, 212, 92, 0.25);
+      --heat-2: rgba(63, 212, 92, 0.45);
+      --heat-3: rgba(63, 212, 92, 0.7);
       --heat-4: #3fd45c;
-      --radius: 10px;
+      --radius: 28px;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        color-scheme: light;
+        --card: #f4f6f8;
+        --card-2: #ffffff;
+        --ink: #111417;
+        --muted: rgba(17, 20, 23, 0.62);
+        --faint: rgba(17, 20, 23, 0.4);
+        --rule: rgba(17, 20, 23, 0.1);
+        --track: rgba(17, 20, 23, 0.12);
+        --accent: #168f3a;
+        --heat-0: rgba(17, 20, 23, 0.08);
+        --heat-1: rgba(22, 143, 58, 0.22);
+        --heat-2: rgba(22, 143, 58, 0.42);
+        --heat-3: rgba(22, 143, 58, 0.66);
+        --heat-4: #168f3a;
+      }
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; height: 100%; }
+    html, body { margin: 0; height: 100%; background: transparent; }
     body {
-      background: var(--ground);
       color: var(--ink);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-      font-size: 14px;
+      font-family: -apple-system, "SF Pro Display", "Segoe UI Variable", "Segoe UI", Inter, sans-serif;
       font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
       overflow: hidden;
     }
     .shell {
+      position: relative;
       height: 100%;
+      padding: 18px 20px 16px;
+      border-radius: var(--radius);
+      background: var(--card);
+      box-shadow: inset 0 0 0 1px var(--rule);
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      padding: 16px;
+      gap: 14px;
+      overflow: hidden;
     }
     .head {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
+      height: 24px;
       user-select: none;
       cursor: grab;
     }
-    .mark {
-      width: 26px; height: 26px;
-      display: grid; place-items: center;
-      border-radius: 7px;
-      background: var(--surface);
-      color: var(--data);
-      font-size: 12px;
+    .app {
+      font-size: 13px;
       font-weight: 600;
-      letter-spacing: -0.02em;
-    }
-    .brand { font-size: 14px; font-weight: 600; }
-    .close {
-      margin-left: auto;
-      width: 28px; height: 28px;
-      border: 0;
-      border-radius: 7px;
-      background: var(--surface);
+      letter-spacing: -0.01em;
       color: var(--muted);
-      font-size: 18px;
-      line-height: 1;
+      pointer-events: none;
+    }
+    .user {
+      margin-left: auto;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--faint);
+      font: inherit;
+      font-size: 13px;
       cursor: pointer;
     }
-    .close:hover { color: var(--ink); background: var(--raised); }
-    .form { display: flex; gap: 8px; }
+    .user:hover { color: var(--ink); }
+    .close {
+      width: 26px; height: 26px;
+      margin-left: 4px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--card-2);
+      color: var(--muted);
+      font-size: 17px;
+      line-height: 1;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .shell:hover .close,
+    .close:focus-visible { opacity: 1; }
+    .form {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      top: 50px;
+      z-index: 2;
+      display: flex;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 16px;
+      background: var(--card-2);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    .form[hidden] { display: none; }
     .form input {
       flex: 1; min-width: 0;
       height: 34px;
       padding: 0 10px;
       border: 0;
-      border-radius: 8px;
-      background: var(--surface);
+      border-radius: 10px;
+      background: var(--card);
       color: var(--ink);
       font: inherit;
     }
@@ -85,65 +132,80 @@
       border: 0;
       border-radius: 999px;
       background: var(--ink);
-      color: var(--ground);
+      color: var(--card);
       font: inherit;
       font-weight: 600;
       cursor: pointer;
     }
-    .lead {
-      padding: 14px 16px;
-      border-radius: var(--radius);
-      background: var(--surface);
-      display: flex;
-      align-items: baseline;
-      gap: 12px;
+    .hero { display: flex; align-items: flex-end; gap: 14px; }
+    .grade {
+      margin: 0;
+      font-size: 64px;
+      line-height: 0.86;
+      font-weight: 700;
+      letter-spacing: -0.05em;
     }
-    .grade { font-size: 40px; line-height: 1; font-weight: 600; letter-spacing: -0.03em; }
-    .score { color: var(--muted); font-size: 14px; }
-    .score b { color: var(--data); font-weight: 600; }
-    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-    .metric {
-      padding: 10px 12px;
-      border-radius: var(--radius);
-      background: var(--surface);
-    }
-    .metric span { display: block; color: var(--muted); font-size: 12px; }
-    .metric strong { display: block; margin-top: 3px; font-size: 20px; font-weight: 500; }
-    .pulse { padding: 12px 14px; border-radius: var(--radius); background: var(--surface); }
-    .pulse-head { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
-    .pulse-grid {
+    .score-block { padding-bottom: 3px; }
+    .score { font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+    .score small { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; font-weight: 400; }
+    .bar {
+      width: 116px;
+      height: 4px;
       margin-top: 8px;
+      border-radius: 2px;
+      background: var(--track);
+      overflow: hidden;
+    }
+    .bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--accent); transition: width 0.4s ease; }
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      padding: 11px 0;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+    }
+    .metric { min-width: 0; }
+    .metric + .metric { padding-left: 12px; border-left: 1px solid var(--rule); }
+    .metric span { display: block; color: var(--muted); font-size: 12px; }
+    .metric strong { display: block; margin-top: 3px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+    .pulse { margin-top: 0; }
+    .pulse-head { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--faint); font-size: 12px; }
+    .pulse-grid {
       display: grid;
       grid-auto-flow: column;
-      grid-template-rows: repeat(7, 7px);
-      grid-auto-columns: 7px;
+      grid-template-rows: repeat(7, 8px);
+      grid-auto-columns: 8px;
       gap: 2px;
     }
-    .pulse-grid i { border-radius: 1px; background: var(--heat-0); }
+    .pulse-grid i { border-radius: 2px; background: var(--heat-0); }
     .pulse-grid i.l1 { background: var(--heat-1); }
     .pulse-grid i.l2 { background: var(--heat-2); }
     .pulse-grid i.l3 { background: var(--heat-3); }
     .pulse-grid i.l4 { background: var(--heat-4); }
     .status { margin: 0; color: var(--faint); font-size: 12px; }
-    .status.error { color: #e5484d; }
+    .status.error { color: #ff6b6b; }
   </style>
 </head>
 <body>
-  <main class="shell">
+  <main class="shell" data-tauri-drag-region>
     <header class="head" data-tauri-drag-region>
-      <span class="mark">CW</span>
-      <span class="brand">Commit Warrior</span>
+      <span class="app" data-tauri-drag-region>Commit Warrior</span>
+      <button type="button" class="user" id="widget-user-btn" title="Change GitHub username">@—</button>
       <button type="button" class="close" id="close-widget" aria-label="Hide widget">×</button>
     </header>
 
-    <form class="form" id="widget-form">
+    <form class="form" id="widget-form" hidden>
       <input id="widget-user" type="text" placeholder="GitHub username" maxlength="39" spellcheck="false" aria-label="GitHub username" />
-      <button type="submit">Load</button>
+      <button type="submit">Save</button>
     </form>
 
-    <div class="lead" aria-live="polite">
-      <strong class="grade" id="widget-level">—</strong>
-      <span class="score"><b id="widget-score">—</b> / 100 · weighted activity score</span>
+    <div class="hero" aria-live="polite">
+      <h1 class="grade" id="widget-level">—</h1>
+      <div class="score-block">
+        <div class="score" id="widget-score">—</div>
+        <small>weighted activity score</small>
+        <div class="bar"><i id="widget-bar"></i></div>
+      </div>
     </div>
 
     <div class="metrics">
@@ -157,7 +219,7 @@
       <div class="pulse-grid" id="widget-pulse"></div>
     </section>
 
-    <p class="status" id="widget-status">Enter a GitHub username.</p>
+    <p class="status" id="widget-status">Click @username to load a profile.</p>
   </main>
 
   <script src="/bridge.js"></script>

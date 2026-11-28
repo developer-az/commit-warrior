@@ -1,6 +1,7 @@
 (() => {
   const form = document.getElementById("widget-form");
   const input = document.getElementById("widget-user");
+  const userButton = document.getElementById("widget-user-btn");
   const statusLine = document.getElementById("widget-status");
 
   const params = new URLSearchParams(window.location.search);
@@ -24,8 +25,10 @@
     statusLine.className = `status${isError ? " error" : ""}`;
   }
 
-  // The widget's own signature element: the same contribution calendar the
-  // dashboard uses, compressed into a 26-week pulse strip.
+  function setUserLabel(login) {
+    userButton.textContent = login ? `@${login}` : "Set username";
+  }
+
   function renderPulse(days) {
     const host = document.getElementById("widget-pulse");
     const byDate = new Map();
@@ -63,7 +66,7 @@
   async function refresh() {
     const clean = username.trim().replace(/^@/, "");
     if (!clean) {
-      setStatus("Enter a GitHub username.");
+      setStatus("Click @username to load a profile.");
       return;
     }
     setStatus("Refreshing…");
@@ -74,10 +77,13 @@
       const recent = data.recent || {};
       const calendar = data.calendar || [];
       const total = calendar.reduce((sum, day) => sum + (Number(day.count) || 0), 0);
+      const score = Number(rank.score) || 0;
 
       document.getElementById("widget-level").textContent = rank.level || "—";
       document.getElementById("widget-score").textContent =
-        rank.score != null ? rank.score.toFixed(2) : "—";
+        `${score ? score.toFixed(2) : "—"} / 100`;
+      document.getElementById("widget-bar").style.width =
+        `${Math.max(0, Math.min(100, score))}%`;
       document.getElementById("widget-streak").textContent =
         `${formatNumber(streak.currentStreak)}d`;
       document.getElementById("widget-today").textContent = formatNumber(
@@ -91,23 +97,40 @@
       renderPulse(calendar);
 
       username = data.login;
-      input.value = data.login;
+      setUserLabel(data.login);
       try {
         localStorage.setItem("cw:username", data.login);
       } catch {
         /* ignore */
       }
       setStatus(
-        `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })} · @${data.login}`
+        `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
       );
     } catch (err) {
       setStatus(err.message || "Could not load profile.", true);
     }
   }
 
+  function openForm() {
+    form.hidden = false;
+    input.value = username;
+    input.focus();
+    input.select();
+  }
+
+  function closeForm() {
+    form.hidden = true;
+  }
+
+  userButton.addEventListener("click", openForm);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeForm();
+  });
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     username = input.value;
+    closeForm();
     refresh();
   });
 
@@ -115,9 +138,21 @@
     window.__CW_BRIDGE__.closeWidget().catch(() => {});
   });
 
-  if (username) {
-    input.value = username;
-    refresh();
-  }
+  // Make the whole card draggable, not just the header. Tauri only starts a
+  // window drag when the pressed element itself carries the attribute.
+  document
+    .querySelectorAll(
+      ".shell, .head, .app, .hero, .grade, .score-block, .score, .metrics, .metric, .metric span, .metric strong, .pulse, .pulse-head, .pulse-grid, .status"
+    )
+    .forEach((el) => el.setAttribute("data-tauri-drag-region", ""));
+
+  // Double-click anywhere on the card also opens the username editor.
+  document.querySelector(".shell").addEventListener("dblclick", (event) => {
+    if (event.target.closest("button, input, form")) return;
+    openForm();
+  });
+
+  setUserLabel(username);
+  if (username) refresh();
   setInterval(refresh, 60 * 1000);
 })();
