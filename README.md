@@ -12,7 +12,10 @@
 
 ![Commit Warrior dashboard and floating widget](docs/demo.gif)
 
-[Dashboard screenshot](docs/demo-dashboard.png) · [Widget screenshot](docs/demo-widget.png)
+<p align="center">
+  <img src="docs/demo-dashboard.png" alt="Commit Warrior dashboard" width="700" />
+  <img src="docs/demo-widget.png" alt="Commit Warrior floating widget" width="260" />
+</p>
 
 The Windows app is built with **Rust + Tauri v2**. It reuses the same frontend as the website but talks to a Rust backend over IPC. A system-tray icon and an always-on-top mini window keep your rank, streak and daily activity one click away.
 
@@ -37,6 +40,20 @@ Or use the hosted version at [commit-warrior.vercel.app](https://commit-warrior.
 
 The widget refreshes every 60 seconds and remembers the last username you loaded.
 
+### Floating widget
+
+<p align="center">
+  <img src="docs/demo-widget.png" alt="Commit Warrior floating widget" width="300" />
+</p>
+
+An Apple-style desktop card rather than a second app window:
+
+- 28px rounded, translucent card that follows Windows light/dark appearance
+- one lead grade with a score bar, then current streak, today's contributions and all-time commits
+- a 26-week contribution pulse, the same calendar the dashboard uses
+- click the `@username` (or double-click the card) to change profiles; the whole card is draggable
+- close button on hover; the tray icon toggles it from anywhere
+
 ## What the stats include
 
 | Metric | Meaning |
@@ -54,6 +71,21 @@ The widget refreshes every 60 seconds and remembers the last username you loaded
 | Activity graph | Weekly contribution trend for the last year |
 
 Rank is `weighted / 6.5 × 100`: commits ×1, PRs ×1.5, issues ×1, reviews ×0.5, **stars ×2**, followers ×0.5. Grades follow the visible score (S ≥ 90, A+ ≥ 85, A ≥ 80, A− ≥ 75, B+ ≥ 70, B ≥ 65, B− ≥ 60, C+ ≥ 50, C below 50).
+
+## Visualizations
+
+![Commit Warrior charts](docs/demo-charts.png)
+
+Each chart answers one question with one series and one data hue:
+
+- **Recent cadence** — today, yesterday, day change and the last 14 days as a straight-line sparkline.
+- **Language mix** — share of owned-repo bytes, five languages at most.
+- **Weekly rhythm** — contributions by weekday against their average; the busiest day carries the hue.
+- **Pull request throughput** — opened, merged and closed, with merge rate stated below.
+- **Consistency** — active days over the tracked year, plus average contributions per active day.
+- **Last 12 weeks** — weekly contribution trend for the current quarter.
+- **Six-month volume** — monthly contributions, current month marked.
+- **Career totals** — shipping, collaboration, reach and rhythm in one ledger.
 
 ## README embeds (optional)
 
