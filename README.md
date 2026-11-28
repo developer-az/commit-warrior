@@ -46,13 +46,21 @@ The widget refreshes every 60 seconds and remembers the last username you loaded
   <img src="docs/demo-widget.png" alt="Commit Warrior floating widget" width="300" />
 </p>
 
-An Apple-style desktop card rather than a second app window:
+A small Apple-style desktop widget rather than a second app window:
 
-- 28px rounded, translucent card that follows Windows light/dark appearance
-- one lead grade with a score bar, then current streak, today's contributions and all-time commits
-- a 26-week contribution pulse, the same calendar the dashboard uses
-- click the `@username` (or double-click the card) to change profiles; the whole card is draggable
-- close button on hover; the tray icon toggles it from anywhere
+- **Real desktop glass**: the Windows blur sits behind the card and the window is clipped to the same rounded shape, so the wallpaper shows through.
+- **Tinted / Clear / Color** appearances, switched from the `•••` menu and remembered between launches.
+- 28px continuous rounded card, 380 × 380, with no logo or persistent form.
+- One lead grade and score bar, then current streak, today's contributions and all-time commits.
+- A 26-week contribution pulse, the same calendar the dashboard uses.
+- Click the `@username` (or double-click the card) to change profiles; drag anywhere on the card.
+- Close button on hover; the tray icon toggles the widget from anywhere.
+
+<p align="center">
+  <img src="docs/widget-tinted.png" alt="Tinted appearance" width="210" />
+  <img src="docs/widget-clear.png" alt="Clear glass appearance" width="210" />
+  <img src="docs/widget-color.png" alt="Color appearance" width="210" />
+</p>
 
 ## What the stats include
 

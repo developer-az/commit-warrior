@@ -3,6 +3,8 @@
   const input = document.getElementById("widget-user");
   const userButton = document.getElementById("widget-user-btn");
   const statusLine = document.getElementById("widget-status");
+  const menu = document.getElementById("widget-menu");
+  const menuButton = document.getElementById("widget-menu-btn");
 
   const params = new URLSearchParams(window.location.search);
   let username = (
@@ -28,6 +30,46 @@
   function setUserLabel(login) {
     userButton.textContent = login ? `@${login}` : "Set username";
   }
+
+  function setAppearance(value) {
+    document.documentElement.dataset.appearance = value;
+    try {
+      localStorage.setItem("cw:appearance", value);
+    } catch {
+      /* ignore */
+    }
+    menu.hidden = true;
+    menuButton.setAttribute("aria-expanded", "false");
+  }
+
+  function initialAppearance() {
+    const requested = new URLSearchParams(window.location.search).get("appearance");
+    if (requested && ["tinted", "clear", "color"].includes(requested)) {
+      return requested;
+    }
+    try {
+      return localStorage.getItem("cw:appearance") || "tinted";
+    } catch {
+      return "tinted";
+    }
+  }
+
+  menuButton.addEventListener("click", () => {
+    const open = menu.hidden;
+    menu.hidden = !open;
+    menuButton.setAttribute("aria-expanded", String(open));
+  });
+
+  menu.querySelectorAll("[data-appearance]").forEach((button) => {
+    button.addEventListener("click", () => setAppearance(button.dataset.appearance));
+  });
+
+  document.addEventListener("click", (event) => {
+    if (menu.hidden) return;
+    if (event.target.closest(".menu, #widget-menu-btn")) return;
+    menu.hidden = true;
+    menuButton.setAttribute("aria-expanded", "false");
+  });
 
   function renderPulse(days) {
     const host = document.getElementById("widget-pulse");
@@ -152,6 +194,7 @@
     openForm();
   });
 
+  setAppearance(initialAppearance());
   setUserLabel(username);
   if (username) refresh();
   setInterval(refresh, 60 * 1000);

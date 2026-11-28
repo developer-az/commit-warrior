@@ -10,12 +10,40 @@ use tauri::{
     AppHandle, Manager,
 };
 
+/// Real desktop glass on Windows: blur the desktop behind the widget and clip
+/// the window to the same rounded shape the card draws in CSS.
+#[cfg(target_os = "windows")]
+fn style_widget(window: &tauri::WebviewWindow) {
+    if let Ok(hwnd) = window.hwnd() {
+        let _ = window_vibrancy::apply_blur(window, Some((14, 24, 18, 120)));
+        let size = window.outer_size().unwrap_or_default();
+        let scale = window.scale_factor().unwrap_or(1.0);
+        let radius = (30.0 * scale) as i32;
+        unsafe {
+            let region = windows::Win32::Graphics::Gdi::CreateRoundRectRgn(
+                0,
+                0,
+                size.width as i32 + 1,
+                size.height as i32 + 1,
+                radius,
+                radius,
+            );
+            if !region.is_invalid() {
+                let _ =
+                    windows::Win32::Graphics::Gdi::SetWindowRgn(hwnd, Some(region), true);
+            }
+        }
+    }
+}
+
 /// Show the floating mini window, or hide it when already visible.
 pub fn toggle_widget_window(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window("widget") {
         if window.is_visible()? {
             window.hide()?;
         } else {
+            #[cfg(target_os = "windows")]
+            style_widget(&window);
             window.show()?;
             window.set_focus()?;
         }
@@ -77,6 +105,11 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+
+            if let Some(widget) = app.get_webview_window("widget") {
+                #[cfg(target_os = "windows")]
+                style_widget(&widget);
+            }
 
             Ok(())
         })
