@@ -56,7 +56,9 @@ A small Apple-style desktop widget rather than a second app window:
 
 - **Real desktop glass**: the Windows blur sits behind the card and the window is clipped to the same rounded shape, so the wallpaper shows through.
 - **Tinted / Clear / Color** appearances, switched from the `•••` menu and remembered between launches.
-- 28px continuous rounded card, 380 × 380, with no logo or persistent form.
+- **Compact / Standard / Large** sizes from the same menu, so it fits the corner of any desktop.
+- Optional refresh progress indicator for the next 60-second check, toggleable in the menu.
+- 28px continuous rounded card with transparent corners, no logo or persistent form.
 - One lead grade and score bar, then current streak, today's contributions and all-time commits.
 - A 26-week contribution pulse, the same calendar the dashboard uses.
 - Click the `@username` (or double-click the card) to change profiles; drag anywhere on the card.

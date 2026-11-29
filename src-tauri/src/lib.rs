@@ -60,6 +60,7 @@ pub(crate) fn style_widget(window: &tauri::WebviewWindow) {
     // region-clipped; force the non-client frame off at runtime.
     let _ = window.set_decorations(false);
     let _ = window.set_shadow(false);
+    let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
     strip_caption(window);
     if let Ok(hwnd) = window.hwnd() {
         if std::env::var("CW_NO_BLUR").is_err() {

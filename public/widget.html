@@ -20,7 +20,23 @@
       --heat-3: rgba(255, 255, 255, 0.76);
       --heat-4: #ffffff;
       --radius: 28px;
+      --grade-size: 82px;
+      --cell: 9px;
+      --pad: 20px;
+      --gap: 13px;
       --font: "SF Pro Display", "SF Pro Text", -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif;
+    }
+    :root[data-size="compact"] {
+      --grade-size: 64px;
+      --cell: 7px;
+      --pad: 16px;
+      --gap: 10px;
+    }
+    :root[data-size="large"] {
+      --grade-size: 96px;
+      --cell: 11px;
+      --pad: 24px;
+      --gap: 16px;
     }
     :root[data-appearance="clear"] {
       --glass: rgba(22, 24, 26, 0.38);
@@ -49,7 +65,7 @@
     .shell {
       position: relative;
       height: 100%;
-      padding: 20px 20px 18px;
+      padding: var(--pad) var(--pad) calc(var(--pad) - 2px);
       border-radius: var(--radius);
       background:
         radial-gradient(130% 80% at 18% -10%, rgba(255, 255, 255, 0.2), transparent 46%),
@@ -62,7 +78,7 @@
       backdrop-filter: blur(28px) saturate(170%);
       display: flex;
       flex-direction: column;
-      gap: 13px;
+      gap: var(--gap);
       overflow: hidden;
     }
     .head {
@@ -74,11 +90,11 @@
       cursor: grab;
     }
     .app {
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
       text-transform: uppercase;
-      color: var(--muted);
+      color: var(--ink);
       pointer-events: none;
     }
     .user {
@@ -115,6 +131,8 @@
       right: 20px;
       z-index: 4;
       width: 176px;
+      max-height: calc(100vh - 64px);
+      overflow-y: auto;
       padding: 6px;
       border-radius: 18px;
       background: rgba(30, 32, 34, 0.96);
@@ -138,6 +156,18 @@
       cursor: pointer;
     }
     .menu button:hover { background: rgba(255, 255, 255, 0.1); }
+    .menu-label {
+      display: block;
+      padding: 4px 10px 2px;
+      color: var(--faint);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .menu-sep { display: block; height: 1px; margin: 5px 8px; background: var(--rule); }
+    .menu .check { margin-left: auto; color: var(--accent); font-weight: 700; }
+    .menu .check[hidden] { display: none; }
     .menu i {
       width: 18px; height: 18px;
       border-radius: 6px;
@@ -185,7 +215,7 @@
     .hero { display: flex; align-items: flex-end; gap: 14px; }
     .grade {
       margin: 0;
-      font-size: 82px;
+      font-size: var(--grade-size);
       line-height: 0.84;
       font-weight: 700;
       letter-spacing: -0.055em;
@@ -217,8 +247,8 @@
     .pulse-grid {
       display: grid;
       grid-auto-flow: column;
-      grid-template-rows: repeat(7, 9px);
-      grid-auto-columns: 9px;
+      grid-template-rows: repeat(7, var(--cell));
+      grid-auto-columns: var(--cell);
       gap: 2px;
     }
     .pulse-grid i { border-radius: 2px; background: var(--heat-0); }
@@ -226,8 +256,28 @@
     .pulse-grid i.l2 { background: var(--heat-2); }
     .pulse-grid i.l3 { background: var(--heat-3); }
     .pulse-grid i.l4 { background: var(--heat-4); }
+    .foot { display: flex; flex-direction: column; gap: 6px; }
     .status { margin: 0; color: var(--faint); font-size: 11px; }
     .status.error { color: #ff8a8a; }
+    .refresh-track {
+      height: 2px;
+      border-radius: 1px;
+      background: var(--rule);
+      overflow: hidden;
+    }
+    .refresh-track[hidden] { display: none; }
+    .refresh-track i {
+      display: block;
+      width: 0;
+      height: 100%;
+      border-radius: 1px;
+      background: var(--accent);
+    }
+    .refresh-track.run i { animation: refresh-walk 60s linear forwards; }
+    @keyframes refresh-walk {
+      from { width: 0; }
+      to { width: 100%; }
+    }
   </style>
 </head>
 <body>
@@ -242,9 +292,17 @@
     </header>
 
     <div class="menu" id="widget-menu" hidden>
+      <span class="menu-label">Appearance</span>
       <button type="button" data-appearance="tinted"><i class="tinted"></i>Tinted</button>
       <button type="button" data-appearance="clear"><i class="clear"></i>Clear</button>
       <button type="button" data-appearance="color"><i class="color"></i>Color</button>
+      <span class="menu-sep"></span>
+      <span class="menu-label">Size</span>
+      <button type="button" data-size="compact">Compact</button>
+      <button type="button" data-size="standard">Standard</button>
+      <button type="button" data-size="large">Large</button>
+      <span class="menu-sep"></span>
+      <button type="button" id="refresh-toggle">Refresh indicator <b class="check" id="refresh-check">✓</b></button>
     </div>
 
     <form class="form" id="widget-form" hidden>
@@ -272,7 +330,10 @@
       <div class="pulse-grid" id="widget-pulse"></div>
     </section>
 
-    <p class="status" id="widget-status">Click @username to load a profile.</p>
+    <div class="foot">
+      <p class="status" id="widget-status">Click @username to load a profile.</p>
+      <div class="refresh-track" id="refresh-track" hidden><i id="refresh-bar"></i></div>
+    </div>
   </main>
 
   <script src="/bridge.js"></script>

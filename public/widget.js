@@ -18,6 +18,30 @@
     })()
   ).trim();
 
+  const SIZES = {
+    compact: [340, 360],
+    standard: [380, 380],
+    large: [440, 460],
+  };
+  const dpr = window.devicePixelRatio || 1;
+  let widgetSize = (() => {
+    const requested = new URLSearchParams(window.location.search).get("size");
+    if (requested && SIZES[requested]) return requested;
+    try {
+      const saved = localStorage.getItem("cw:size");
+      return saved && SIZES[saved] ? saved : "standard";
+    } catch {
+      return "standard";
+    }
+  })();
+  let refreshIndicator = (() => {
+    try {
+      return localStorage.getItem("cw:indicator") !== "off";
+    } catch {
+      return true;
+    }
+  })();
+
   function formatNumber(value) {
     return new Intl.NumberFormat("en-US").format(Number(value) || 0);
   }
@@ -42,6 +66,38 @@
     menuButton.setAttribute("aria-expanded", "false");
   }
 
+  function applySize() {
+    document.documentElement.dataset.size = widgetSize;
+    const [width, height] = SIZES[widgetSize];
+    window.__CW_BRIDGE__.fitWidget(
+      Math.round(width * dpr),
+      Math.round(height * dpr)
+    ).catch(() => {});
+    try {
+      localStorage.setItem("cw:size", widgetSize);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function applyIndicator() {
+    document.getElementById("refresh-track").hidden = !refreshIndicator;
+    document.getElementById("refresh-check").hidden = !refreshIndicator;
+    try {
+      localStorage.setItem("cw:indicator", refreshIndicator ? "on" : "off");
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function restartIndicator() {
+    if (!refreshIndicator) return;
+    const track = document.getElementById("refresh-track");
+    track.classList.remove("run");
+    void track.offsetWidth;
+    track.classList.add("run");
+  }
+
   function initialAppearance() {
     const requested = new URLSearchParams(window.location.search).get("appearance");
     if (requested && ["tinted", "clear", "color"].includes(requested)) {
@@ -62,6 +118,20 @@
 
   menu.querySelectorAll("[data-appearance]").forEach((button) => {
     button.addEventListener("click", () => setAppearance(button.dataset.appearance));
+  });
+
+  menu.querySelectorAll("[data-size]").forEach((button) => {
+    button.addEventListener("click", () => {
+      widgetSize = button.dataset.size;
+      applySize();
+      menu.hidden = true;
+      menuButton.setAttribute("aria-expanded", "false");
+    });
+  });
+
+  document.getElementById("refresh-toggle").addEventListener("click", () => {
+    refreshIndicator = !refreshIndicator;
+    applyIndicator();
   });
 
   document.addEventListener("click", (event) => {
@@ -148,6 +218,7 @@
       setStatus(
         `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
       );
+      restartIndicator();
     } catch (err) {
       setStatus(err.message || "Could not load profile.", true);
     }
@@ -195,14 +266,8 @@
     openForm();
   });
 
-  // WebView2 uses devicePixelRatio for CSS pixels. Size the native window so
-  // the CSS viewport stays 380 x 420 at 100%, 125% and 150% display scaling.
-  const dpr = window.devicePixelRatio || 1;
-  window.__CW_BRIDGE__.fitWidget(
-    Math.round(380 * dpr),
-    Math.round(380 * dpr)
-  ).catch(() => {});
-
+  applySize();
+  applyIndicator();
   setAppearance(initialAppearance());
   setUserLabel(username);
   if (username) refresh();
