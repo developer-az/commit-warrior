@@ -86,38 +86,29 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      height: clamp(24px, 5.2vw, 34px);
+      height: clamp(26px, 5.2vw, 34px);
       min-width: 0;
       flex-wrap: nowrap;
       user-select: none;
       cursor: grab;
     }
-    .app {
-      flex: none;
-      font-size: clamp(12px, 2.7vw, 18px);
-      font-weight: 600;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      white-space: nowrap;
-      color: var(--ink);
-      pointer-events: none;
-    }
-    .app-short { display: none; }
     .user {
       flex: 0 1 auto;
       min-width: 0;
-      max-width: 38%;
-      margin-left: auto;
+      margin-right: auto;
       padding: 0;
       border: 0;
       background: none;
-      color: var(--faint);
+      color: var(--ink);
       font: inherit;
-      font-size: clamp(11px, 2.2vw, 15px);
+      font-size: clamp(14px, 4vw, 26px);
+      font-weight: 500;
+      letter-spacing: -0.018em;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
       cursor: pointer;
+      transition: opacity 0.15s ease;
     }
     .actions { flex: none; }
     .user:hover { color: var(--ink); }
@@ -374,8 +365,6 @@
 
     /* Small cards drop the copy that only pays for itself at full size. */
     @media (max-width: 300px) {
-      .app-full { display: none; }
-      .app-short { display: inline; }
       .label-full { display: none; }
       .label-short { display: inline; }
       .score-block small { display: none; }
@@ -401,7 +390,6 @@
 <body>
   <main class="shell">
     <header class="head">
-      <span class="app"><span class="app-full">Commit Warrior</span><span class="app-short">CW</span></span>
       <button type="button" class="user" id="widget-user-btn" title="Change GitHub username">@—</button>
       <div class="actions">
         <button type="button" class="icon-btn" id="widget-menu-btn" aria-label="Widget appearance" aria-expanded="false">

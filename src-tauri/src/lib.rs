@@ -264,6 +264,34 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             style_widget(&widget);
 
+            // WebView2 restores the surface it created at window creation when
+            // the window's activation changes, which brings the stale strip
+            // back every time the widget loses or regains focus. Re-assert the
+            // frameless presentation on any focus change.
+            #[cfg(target_os = "windows")]
+            {
+                let handle = app.handle().clone();
+                widget.on_window_event(move |event| {
+                    if !matches!(event, tauri::WindowEvent::Focused(_)) {
+                        return;
+                    }
+                    let handle = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        let delay = std::env::var("CW_FOCUS_SETTLE_MS")
+                            .ok()
+                            .and_then(|value| value.parse().ok())
+                            .unwrap_or(120u64);
+                        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+                        if let Some(w) = handle.get_webview_window("widget") {
+                            if w.is_visible().unwrap_or(false) {
+                                nudge_widget_bounds_async(&w).await;
+                                style_widget(&w);
+                            }
+                        }
+                    });
+                });
+            }
+
             // Debug: CW_WIDGET_OPEN=1 opens at launch, or a number of
             // milliseconds to mimic opening the widget later from the tray.
             if let Ok(value) = std::env::var("CW_WIDGET_OPEN") {
