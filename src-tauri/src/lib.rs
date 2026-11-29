@@ -134,8 +134,8 @@ pub fn run() {
                 tauri::WebviewUrl::App("widget.html".into()),
             )
             .title("Commit Warrior Widget")
-            .inner_size(380.0, 400.0)
-            .min_inner_size(360.0, 380.0)
+            .inner_size(380.0, 380.0)
+            .min_inner_size(360.0, 360.0)
             .resizable(false)
             .decorations(false)
             .transparent(true)

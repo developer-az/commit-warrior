@@ -200,7 +200,7 @@
   const dpr = window.devicePixelRatio || 1;
   window.__CW_BRIDGE__.fitWidget(
     Math.round(380 * dpr),
-    Math.round(400 * dpr)
+    Math.round(380 * dpr)
   ).catch(() => {});
 
   setAppearance(initialAppearance());
