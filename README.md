@@ -56,7 +56,7 @@ A small Apple-style desktop widget rather than a second app window:
 
 - **Real desktop glass**: the Windows blur sits behind the card and the window is clipped to the same rounded shape, so the wallpaper shows through.
 - **Tinted / Clear / Color** appearances, switched from the `•••` menu and remembered between launches.
-- **Drag the bottom-right grip** to resize freely in 10px ticks; the custom size is remembered. Compact / Standard / Large presets are also in the menu.
+- **Drag the bottom-right grip** to resize freely in 10px ticks, or use the ticked **Size slider** in the menu (320–720px in 20px steps). Both remember the last size and the layout reflows continuously.
 - **Always on top** toggle in the same menu, for keeping it above other windows or letting it sit behind them.
 - **Grade and Weighted score** can each be hidden from the menu for a stats-only widget.
 - Optional refresh progress indicator for the next 60-second check, toggleable in the menu.

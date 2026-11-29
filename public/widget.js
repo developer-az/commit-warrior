@@ -5,6 +5,8 @@
   const statusLine = document.getElementById("widget-status");
   const menu = document.getElementById("widget-menu");
   const menuButton = document.getElementById("widget-menu-btn");
+  const sizeSlider = document.getElementById("size-slider");
+  const sizeValue = document.getElementById("size-value");
 
   const params = new URLSearchParams(window.location.search);
   let username = (
@@ -110,6 +112,10 @@
       Math.round(width * dpr),
       Math.round(height * dpr)
     ).catch(() => {});
+    if (sizeSlider) {
+      sizeSlider.value = String(Math.min(720, Math.max(320, Math.round(width / 20) * 20)));
+      sizeValue.textContent = `${width} × ${height}`;
+    }
     try {
       localStorage.setItem("cw:size", widgetSize);
     } catch {
@@ -181,19 +187,25 @@
     button.addEventListener("click", () => setAppearance(button.dataset.appearance));
   });
 
-  menu.querySelectorAll("[data-size]").forEach((button) => {
-    button.addEventListener("click", () => {
-      widgetSize = button.dataset.size;
-      customDimensions = null;
-      try {
-        localStorage.removeItem("cw:dimensions");
-      } catch {
-        /* ignore */
-      }
-      applySize();
-      menu.hidden = true;
-      menuButton.setAttribute("aria-expanded", "false");
-    });
+  sizeSlider.addEventListener("input", () => {
+    const value = Number(sizeSlider.value);
+    sizeValue.textContent = `${value} × ${value}`;
+    customDimensions = [value, value];
+    widgetSize = "custom";
+    queueResize(value, value);
+  });
+
+  sizeSlider.addEventListener("change", () => {
+    const value = Number(sizeSlider.value);
+    customDimensions = [value, value];
+    widgetSize = "custom";
+    try {
+      localStorage.setItem("cw:dimensions", `${value}x${value}`);
+      localStorage.setItem("cw:size", "custom");
+    } catch {
+      /* ignore */
+    }
+    setStatus(`Resized ${value} × ${value}`);
   });
 
   document.getElementById("refresh-toggle").addEventListener("click", () => {
@@ -379,8 +391,13 @@
     }
     customDimensions = [resizeW, resizeH];
     widgetSize = "custom";
+    sizeSlider.value = String(
+      Math.min(720, Math.max(320, Math.round(resizeW / 20) * 20))
+    );
+    sizeValue.textContent = `${resizeW} × ${resizeH}`;
     try {
       localStorage.setItem("cw:dimensions", `${resizeW}x${resizeH}`);
+      localStorage.setItem("cw:size", "custom");
     } catch {
       /* ignore */
     }
