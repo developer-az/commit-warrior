@@ -35,10 +35,13 @@ holes rather than dark triangles. Three details are load-bearing:
 - Windows reattaches non-client chrome when a window is resized, which shows up as a
   caption strip and opaque corners. `resize_widget` re-clips the region each frame and
   `polish_widget` restores the frameless state once the drag settles.
-- WebView2 keeps the surface bounds it was created with until the window receives a real
-  resize, and it only recomputes them while the window is *visible*. The 1px nudge
-  therefore runs again 60ms after `show()`; doing it while hidden has no effect, which is
-  why opening the widget from the tray brought the strip back.
+- WebView2 keeps the surface bounds it was created with, and only recomputes them once
+  the window is **visible and settled** — measured at between 400ms and 500ms after
+  `show()` on this machine. A resize before that is swallowed. Two more traps: calling
+  `set_size(w+1)` and `set_size(w)` back to back is coalesced into no change at all, so
+  the second step has to be 40ms later, and doing any of it while the window is hidden
+  does nothing. The widget therefore hides the card, shows the window, waits 550ms, does
+  a spaced resize and fade the card in — the correction is never visible.
 
 `window-vibrancy` is still wired up behind `CW_MATERIAL` (`none`, `blur`, `acrylic`,
 `mica`), but on current Windows 11 builds all three materials resolve to a flat opaque
@@ -84,6 +87,8 @@ The CI workflow does this automatically when a `v*` tag is pushed, using the
 - `CW_MATERIAL` — `none` (default) / `blur` / `acrylic` / `mica`; see *The glass* above.
 - `CW_WIDGET_QUERY` — extra query string for the widget URL, e.g. `debug=1&menu=1`.
 - `CW_WIDGET_OPEN` — `1` shows the widget at launch; a number of milliseconds opens it later, exercising the tray path.
+- `CW_REVEAL_DELAY_MS` — override how long the card stays hidden while the surface settles (default 550).
+- `CW_NUDGE_PX` — override the resize step used to settle it (default 8).
 - `CW_NO_BLUR` — skip the native material entirely.
 
 ## Tests

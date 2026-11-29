@@ -107,6 +107,23 @@ pub(crate) fn nudge_widget_bounds(window: &tauri::WebviewWindow) {
     }
 }
 
+/// The same nudge with the two steps spaced far enough apart to be separate
+/// window messages. Back-to-back they are coalesced into no change at all,
+/// which is why the synchronous version alone never fixed the band.
+pub(crate) async fn nudge_widget_bounds_async(window: &tauri::WebviewWindow) {
+    if let Ok(size) = window.inner_size() {
+        let width = size.width.max(2);
+        let height = size.height.max(2);
+        let delta: u32 = std::env::var("CW_NUDGE_PX")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(8);
+        let _ = window.set_size(tauri::PhysicalSize::new(width, height + delta));
+        tokio::time::sleep(std::time::Duration::from_millis(40)).await;
+        let _ = window.set_size(tauri::PhysicalSize::new(width, height));
+    }
+}
+
 fn apply_widget_material(window: &tauri::WebviewWindow) {
     if std::env::var("CW_NO_BLUR").is_ok() {
         return;
@@ -164,19 +181,36 @@ pub fn toggle_widget_window(app: &AppHandle) -> tauri::Result<()> {
             {
                 nudge_widget_bounds(&window);
                 style_widget(&window);
+                // Paint the card only once the surface is right; the page
+                // fades it in when we say so.
+                let _ = window.eval("window.__CW_WIDGET_HIDE__ && window.__CW_WIDGET_HIDE__()");
             }
             window.show()?;
             #[cfg(target_os = "windows")]
             {
-                // The stale surface is only recomputed while the window is
-                // visible, so the resize has to land after show(). It is a
-                // single 1px step, early enough to read as part of opening.
+                // WebView2 only recomputes the surface while it is actually
+                // painting, so the resize has to land after the window is up.
                 let handle = window.app_handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+                    let delay = std::env::var("CW_REVEAL_DELAY_MS")
+                        .ok()
+                        .and_then(|value| value.parse().ok())
+                        .unwrap_or(550u64);
+                    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
                     if let Some(w) = handle.get_webview_window("widget") {
-                        nudge_widget_bounds(&w);
+                        nudge_widget_bounds_async(&w).await;
                         style_widget(&w);
+                        let _ = w.eval(
+                            "window.__CW_WIDGET_REVEAL__ && window.__CW_WIDGET_REVEAL__()",
+                        );
+                    }
+                    // A page that finished loading after that point is still
+                    // safe to show: the surface is correct by now.
+                    tokio::time::sleep(std::time::Duration::from_millis(900)).await;
+                    if let Some(w) = handle.get_webview_window("widget") {
+                        let _ = w.eval(
+                            "window.__CW_WIDGET_REVEAL__ && window.__CW_WIDGET_REVEAL__()",
+                        );
                     }
                 });
             }
