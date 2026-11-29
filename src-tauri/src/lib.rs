@@ -161,19 +161,21 @@ pub fn toggle_widget_window(app: &AppHandle) -> tauri::Result<()> {
             window.hide()?;
         } else {
             #[cfg(target_os = "windows")]
-            nudge_widget_bounds(&window);
-            #[cfg(target_os = "windows")]
-            style_widget(&window);
+            {
+                nudge_widget_bounds(&window);
+                style_widget(&window);
+            }
             window.show()?;
             #[cfg(target_os = "windows")]
             {
-                strip_caption(&window);
-                style_widget(&window);
+                // The stale surface is only recomputed while the window is
+                // visible, so the resize has to land after show(). It is a
+                // single 1px step, early enough to read as part of opening.
                 let handle = window.app_handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
                     if let Some(w) = handle.get_webview_window("widget") {
-                        strip_caption(&w);
+                        nudge_widget_bounds(&w);
                         style_widget(&w);
                     }
                 });
@@ -214,13 +216,8 @@ pub fn run() {
                 tauri::WebviewUrl::App(widget_url.into()),
             )
             .title("Commit Warrior Widget")
-            // Deliberately off both size grids: the page always calls
-            // fitWidget() on load, so this guarantees a real resize before
-            // first paint. Without it Windows keeps the WebView2 surface from
-            // window creation, which leaves a band of stale window chrome
-            // along the top edge until the user happens to resize.
             .inner_size(380.0, 380.0)
-            .min_inner_size(360.0, 360.0)
+            .min_inner_size(260.0, 260.0)
             .resizable(false)
             .decorations(false)
             .transparent(true)
@@ -233,36 +230,17 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             style_widget(&widget);
 
-            // Clear the stale WebView2 surface once the page has painted. The
-            // window is still hidden here, so this is invisible to the user.
-            {
+            // Debug: CW_WIDGET_OPEN=1 opens at launch, or a number of
+            // milliseconds to mimic opening the widget later from the tray.
+            if let Ok(value) = std::env::var("CW_WIDGET_OPEN") {
+                let delay: u64 = value.parse().unwrap_or(0);
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_millis(900)).await;
-                    if let Some(w) = handle.get_webview_window("widget") {
-                        #[cfg(target_os = "windows")]
-                        {
-                            nudge_widget_bounds(&w);
-                            style_widget(&w);
-                        }
+                    if delay > 0 {
+                        tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
                     }
+                    let _ = toggle_widget_window(&handle);
                 });
-            }
-            if std::env::var("CW_WIDGET_OPEN").is_ok() {
-                let _ = widget.show();
-                #[cfg(target_os = "windows")]
-                {
-                    strip_caption(&widget);
-                    let handle = app.handle().clone();
-                    tauri::async_runtime::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_millis(350)).await;
-                        if let Some(w) = handle.get_webview_window("widget") {
-                            strip_caption(&w);
-                            style_widget(&w);
-                        }
-                    });
-                }
-                let _ = widget.set_focus();
             }
 
             let widget_item =

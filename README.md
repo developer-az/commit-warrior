@@ -56,7 +56,7 @@ A small Apple-style desktop widget rather than a second app window:
 
 - **Translucent material, not a panel**: a tinted glass card with a hairline edge, a fine grain and fully transparent rounded corners, so whatever is behind it shows through. The window itself is clipped to the same rounded shape, so there is no frame, caption or shadow.
 - **Tinted / Clear / Color** appearances, switched from the `•••` menu and remembered between launches.
-- **Size slider** in the `•••` menu: 320–720px in 20px ticks with a live readout, plus a free **resize grip** for independent width and height in 10px ticks. Type, padding, corner radius and the heatmap all scale with the card.
+- **Size slider** in the `•••` menu: 260–720px in 20px ticks with a live readout, plus a free **resize grip** for independent width and height in 10px ticks. Type, padding, corner radius and the heatmap all scale with the card, and under 300px the card switches to short labels and a compact menu so nothing is cut off.
 - **Always on top** toggle in the same menu, for keeping it above other windows or letting it sit behind them.
 - **Grade and Weighted score** can each be hidden from the menu for a stats-only widget.
 - Optional refresh progress indicator for the next 60-second check, toggleable in the menu.

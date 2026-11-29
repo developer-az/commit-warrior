@@ -48,7 +48,7 @@
       const raw = localStorage.getItem("cw:dimensions");
       if (!raw) return null;
       const [w, h] = raw.split("x").map(Number);
-      return w >= 320 && h >= 320 ? [w, h] : null;
+      return w >= 260 && h >= 260 ? [w, h] : null;
     } catch {
       return null;
     }
@@ -113,7 +113,7 @@
       Math.round(height * dpr)
     ).catch(() => {});
     if (sizeSlider) {
-      sizeSlider.value = String(Math.min(720, Math.max(320, Math.round(width / 20) * 20)));
+      sizeSlider.value = String(Math.min(720, Math.max(260, Math.round(width / 20) * 20)));
       sizeValue.textContent = `${width} × ${height}`;
     }
     try {
@@ -401,7 +401,7 @@
     customDimensions = [resizeW, resizeH];
     widgetSize = "custom";
     sizeSlider.value = String(
-      Math.min(720, Math.max(320, Math.round(resizeW / 20) * 20))
+      Math.min(720, Math.max(260, Math.round(resizeW / 20) * 20))
     );
     sizeValue.textContent = `${resizeW} × ${resizeH}`;
     try {
@@ -433,11 +433,11 @@
     if (!resizeStart) return;
     const width = Math.min(
       720,
-      Math.max(320, Math.round((resizeStart.w + event.screenX - resizeStart.x) / 10) * 10)
+      Math.max(260, Math.round((resizeStart.w + event.screenX - resizeStart.x) / 10) * 10)
     );
     const height = Math.min(
       760,
-      Math.max(320, Math.round((resizeStart.h + event.screenY - resizeStart.y) / 10) * 10)
+      Math.max(260, Math.round((resizeStart.h + event.screenY - resizeStart.y) / 10) * 10)
     );
     if (width !== resizeW || height !== resizeH) {
       queueResize(width, height);

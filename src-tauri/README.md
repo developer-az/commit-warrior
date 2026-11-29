@@ -36,8 +36,9 @@ holes rather than dark triangles. Three details are load-bearing:
   caption strip and opaque corners. `resize_widget` re-clips the region each frame and
   `polish_widget` restores the frameless state once the drag settles.
 - WebView2 keeps the surface bounds it was created with until the window receives a real
-  resize, so the first frame showed a band of stale window chrome along the top edge.
-  `nudge_widget_bounds` forces one genuine resize before the widget is ever shown.
+  resize, and it only recomputes them while the window is *visible*. The 1px nudge
+  therefore runs again 60ms after `show()`; doing it while hidden has no effect, which is
+  why opening the widget from the tray brought the strip back.
 
 `window-vibrancy` is still wired up behind `CW_MATERIAL` (`none`, `blur`, `acrylic`,
 `mica`), but on current Windows 11 builds all three materials resolve to a flat opaque
@@ -82,7 +83,7 @@ The CI workflow does this automatically when a `v*` tag is pushed, using the
   (default `https://commit-warrior.vercel.app`).
 - `CW_MATERIAL` — `none` (default) / `blur` / `acrylic` / `mica`; see *The glass* above.
 - `CW_WIDGET_QUERY` — extra query string for the widget URL, e.g. `debug=1&menu=1`.
-- `CW_WIDGET_OPEN` — show the widget on launch instead of waiting for the tray.
+- `CW_WIDGET_OPEN` — `1` shows the widget at launch; a number of milliseconds opens it later, exercising the tray path.
 - `CW_NO_BLUR` — skip the native material entirely.
 
 ## Tests
