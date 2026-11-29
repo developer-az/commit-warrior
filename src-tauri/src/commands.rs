@@ -93,6 +93,23 @@ pub async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn fit_widget(
+    window: tauri::WebviewWindow,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    window
+        .set_size(tauri::PhysicalSize::new(
+            width.max(1.0) as u32,
+            height.max(1.0) as u32,
+        ))
+        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "windows")]
+    crate::style_widget(&window);
+    Ok(())
+}
+
+#[tauri::command]
 pub fn toggle_widget(app: tauri::AppHandle) -> Result<(), String> {
     toggle_widget_window(&app).map_err(|e| e.to_string())
 }

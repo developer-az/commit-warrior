@@ -180,19 +180,28 @@
     window.__CW_BRIDGE__.closeWidget().catch(() => {});
   });
 
-  // Make the whole card draggable, not just the header. Tauri only starts a
-  // window drag when the pressed element itself carries the attribute.
-  document
-    .querySelectorAll(
-      ".shell, .head, .app, .hero, .grade, .score-block, .score, .metrics, .metric, .metric span, .metric strong, .pulse, .pulse-head, .pulse-grid, .status"
-    )
-    .forEach((el) => el.setAttribute("data-tauri-drag-region", ""));
+  // Drag from anywhere on the card except real controls. Using the window API
+  // instead of data-tauri-drag-region means buttons keep receiving clicks.
+  document.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    if (event.target.closest("button, input, form, a, .menu")) return;
+    const tauriWindow = window.__TAURI__?.window?.getCurrentWindow?.();
+    tauriWindow?.startDragging?.().catch?.(() => {});
+  });
 
   // Double-click anywhere on the card also opens the username editor.
   document.querySelector(".shell").addEventListener("dblclick", (event) => {
     if (event.target.closest("button, input, form")) return;
     openForm();
   });
+
+  // WebView2 uses devicePixelRatio for CSS pixels. Size the native window so
+  // the CSS viewport stays 380 x 420 at 100%, 125% and 150% display scaling.
+  const dpr = window.devicePixelRatio || 1;
+  window.__CW_BRIDGE__.fitWidget(
+    Math.round(380 * dpr),
+    Math.round(400 * dpr)
+  ).catch(() => {});
 
   setAppearance(initialAppearance());
   setUserLabel(username);

@@ -1,6 +1,6 @@
 [package]
 name = "commit-warrior"
-version = "2.5.0"
+version = "2.5.1"
 description = "Commit Warrior desktop app — engineering activity profiles from public GitHub data"
 authors = ["Anthony Zhou"]
 license = "ISC"
@@ -27,7 +27,7 @@ regex = "1"
 window-vibrancy = "0.8"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
 
 [profile.release]
 opt-level = 2

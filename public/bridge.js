@@ -74,6 +74,12 @@
       return isTauri ? invoke("install_update") : Promise.resolve();
     },
 
+    fitWidget(width, height) {
+      return isTauri
+        ? invoke("fit_widget", { width, height })
+        : Promise.resolve();
+    },
+
     toggleWidget() {
       return isTauri ? invoke("toggle_widget") : Promise.resolve();
     },
