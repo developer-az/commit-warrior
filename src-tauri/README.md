@@ -33,6 +33,25 @@ cargo tauri build                         # NSIS installer + unpacked exe
 
 Artifacts land in `target/release/bundle/`.
 
+## In-app updates
+
+The app uses `tauri-plugin-updater` and checks the latest release manifest at
+`https://github.com/developer-az/commit-warrior/releases/latest/download/latest.json`.
+When a newer signed build exists, the main window shows an update banner; installing
+replaces the current NSIS install in place and relaunches.
+
+Build a signed release with the private key outside the repo:
+
+```powershell
+$env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.tauri\commit-warrior.key"
+cargo tauri build
+npm run release:manifest
+```
+
+Upload both the installer and `target/release/bundle/latest.json` to the GitHub release.
+The CI workflow does this automatically when a `v*` tag is pushed, using the
+`TAURI_SIGNING_PRIVATE_KEY` repository secret.
+
 ## Environment
 
 - `GITHUB_TOKEN` / `GH_TOKEN` — optional; raises GitHub rate limits.

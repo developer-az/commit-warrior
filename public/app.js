@@ -1039,7 +1039,40 @@
       .then(dismissPreloader);
   }
 
+  async function checkForUpdates() {
+    const banner = document.getElementById("update-banner");
+    const text = document.getElementById("update-text");
+    const install = document.getElementById("update-install");
+    const dismiss = document.getElementById("update-dismiss");
+    if (!banner || !window.__CW_BRIDGE__.isTauri) return;
+
+    try {
+      const status = await window.__CW_BRIDGE__.checkUpdate();
+      if (!status?.available) return;
+      text.textContent = `Commit Warrior ${status.version} is available. You have ${status.current}.`;
+      banner.hidden = false;
+
+      install.addEventListener("click", async () => {
+        install.disabled = true;
+        install.textContent = "Installing…";
+        try {
+          await window.__CW_BRIDGE__.installUpdate();
+        } catch (err) {
+          install.disabled = false;
+          install.textContent = "Install and restart";
+          setStatus(friendlyError(err.message || "Update failed"), "error");
+        }
+      });
+      dismiss.addEventListener("click", () => {
+        banner.hidden = true;
+      });
+    } catch {
+      /* update checks are best-effort; never block the app */
+    }
+  }
+
   renderContributionPreview();
+  checkForUpdates();
 
   window.__CW_BRIDGE__.publicBase()
     .then((base) => {

@@ -1,6 +1,6 @@
 {
   "name": "commit-warrior",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "GitHub README stats tracker — embed professional coding stats in your profile README",
   "main": "server.js",
   "scripts": {
@@ -8,7 +8,8 @@
     "dev": "node --watch server.js",
     "test": "node --test test/*.test.js",
     "desktop:dev": "cd src-tauri && cargo tauri dev",
-    "desktop:build": "cd src-tauri && cargo tauri build"
+    "desktop:build": "cd src-tauri && cargo tauri build",
+    "release:manifest": "node scripts/latest-json.js"
   },
   "author": "Anthony Zhou",
   "license": "ISC",

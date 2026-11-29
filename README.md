@@ -40,6 +40,12 @@ Or use the hosted version at [commit-warrior.vercel.app](https://commit-warrior.
 
 The widget refreshes every 60 seconds and remembers the last username you loaded.
 
+### Updating
+
+The app checks GitHub Releases at launch and shows an update banner when a newer signed build exists. Click **Install and restart**; the NSIS updater replaces the old version in place and relaunches. There is no uninstall step, and your widget settings and last username are kept.
+
+Updates are signed with the key stored outside the repo. Releases published from CI must set `TAURI_SIGNING_PRIVATE_KEY` in the repository secrets; the workflow at `.github/workflows/release.yml` builds, signs, publishes, and uploads `latest.json` automatically.
+
 ### Floating widget
 
 <p align="center">

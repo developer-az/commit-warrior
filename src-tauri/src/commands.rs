@@ -48,6 +48,50 @@ pub fn public_base_url() -> String {
         .unwrap_or_else(|_| "https://commit-warrior.vercel.app".to_string())
 }
 
+#[derive(serde::Serialize)]
+pub struct UpdateStatus {
+    pub available: bool,
+    pub version: Option<String>,
+    pub notes: Option<String>,
+    pub current: String,
+}
+
+#[tauri::command]
+pub async fn check_update(app: tauri::AppHandle) -> Result<UpdateStatus, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let current = app.package_info().version.to_string();
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    match updater.check().await {
+        Ok(Some(update)) => Ok(UpdateStatus {
+            available: true,
+            version: Some(update.version.clone()),
+            notes: update.body.clone(),
+            current,
+        }),
+        Ok(None) => Ok(UpdateStatus {
+            available: false,
+            version: None,
+            notes: None,
+            current,
+        }),
+        Err(err) => Err(err.to_string()),
+    }
+}
+
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let updater = app.updater().map_err(|e| e.to_string())?;
+    if let Some(update) = updater.check().await.map_err(|e| e.to_string())? {
+        update
+            .download_and_install(|_, _| {}, || {})
+            .await
+            .map_err(|e| e.to_string())?;
+        app.restart();
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn toggle_widget(app: tauri::AppHandle) -> Result<(), String> {
     toggle_widget_window(&app).map_err(|e| e.to_string())

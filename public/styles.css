@@ -221,6 +221,45 @@ main,
   display: none;
 }
 
+.update-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: var(--max);
+  margin: 1rem auto 0;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-size: 0.9rem;
+}
+
+.update-banner[hidden] {
+  display: none;
+}
+
+.update-banner span {
+  flex: 1;
+  min-width: 0;
+}
+
+.update-banner button {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  background: var(--ink);
+  color: var(--bg);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.update-banner .update-dismiss {
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+}
+
 /* Hero */
 .hero {
   display: grid;

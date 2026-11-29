@@ -64,6 +64,16 @@
       return invoke("open_external", { url });
     },
 
+    checkUpdate() {
+      return isTauri
+        ? invoke("check_update")
+        : Promise.resolve({ available: false, current: "" });
+    },
+
+    installUpdate() {
+      return isTauri ? invoke("install_update") : Promise.resolve();
+    },
+
     toggleWidget() {
       return isTauri ? invoke("toggle_widget") : Promise.resolve();
     },

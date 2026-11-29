@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Commit Warrior desktop capabilities",
+  "windows": ["main", "widget"],
+  "permissions": [
+    "core:default",
+    "updater:default"
+  ]
+}

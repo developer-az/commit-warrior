@@ -53,6 +53,7 @@ pub fn toggle_widget_window(app: &AppHandle) -> tauri::Result<()> {
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::api_json,
             commands::api_svg,
@@ -60,6 +61,8 @@ pub fn run() {
             commands::open_external,
             commands::toggle_widget,
             commands::close_widget,
+            commands::check_update,
+            commands::install_update,
         ])
         .setup(|app| {
             let widget_item =

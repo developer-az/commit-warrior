@@ -1,6 +1,6 @@
 [package]
 name = "commit-warrior"
-version = "2.4.0"
+version = "2.5.0"
 description = "Commit Warrior desktop app — engineering activity profiles from public GitHub data"
 authors = ["Anthony Zhou"]
 license = "ISC"
@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-ico"] }
+tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", features = ["json", "rustls-tls"] }
