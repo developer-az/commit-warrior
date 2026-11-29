@@ -58,6 +58,23 @@
       return true;
     }
   })();
+  const query = new URLSearchParams(window.location.search);
+  let showGrade = query.get("grade") !== "0";
+  let showScore = query.get("score") !== "0";
+  if (!query.has("grade")) {
+    try {
+      showGrade = localStorage.getItem("cw:grade") !== "off";
+    } catch {
+      showGrade = true;
+    }
+  }
+  if (!query.has("score")) {
+    try {
+      showScore = localStorage.getItem("cw:score") !== "off";
+    } catch {
+      showScore = true;
+    }
+  }
 
   function formatNumber(value) {
     return new Intl.NumberFormat("en-US").format(Number(value) || 0);
@@ -105,6 +122,20 @@
     window.__CW_BRIDGE__.setAlwaysOnTop(pinned).catch(() => {});
     try {
       localStorage.setItem("cw:pinned", pinned ? "on" : "off");
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function applyVisibility() {
+    document.querySelector(".grade").hidden = !showGrade;
+    document.querySelector(".score-block").hidden = !showScore;
+    document.querySelector(".hero").hidden = !showGrade && !showScore;
+    document.getElementById("grade-check").hidden = !showGrade;
+    document.getElementById("score-check").hidden = !showScore;
+    try {
+      localStorage.setItem("cw:grade", showGrade ? "on" : "off");
+      localStorage.setItem("cw:score", showScore ? "on" : "off");
     } catch {
       /* ignore */
     }
@@ -173,6 +204,16 @@
   document.getElementById("pin-toggle").addEventListener("click", () => {
     pinned = !pinned;
     applyPin();
+  });
+
+  document.getElementById("grade-toggle").addEventListener("click", () => {
+    showGrade = !showGrade;
+    applyVisibility();
+  });
+
+  document.getElementById("score-toggle").addEventListener("click", () => {
+    showScore = !showScore;
+    applyVisibility();
   });
 
   document.addEventListener("click", (event) => {
@@ -383,6 +424,7 @@
   applySize();
   applyIndicator();
   applyPin();
+  applyVisibility();
   setAppearance(initialAppearance());
 
   if (new URLSearchParams(window.location.search).get("menu") === "1") {

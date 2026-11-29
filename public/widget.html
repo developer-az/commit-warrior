@@ -133,27 +133,27 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 7px 10px;
+      padding: 5px 10px;
       border: 0;
-      border-radius: 12px;
+      border-radius: 10px;
       background: none;
       color: var(--ink);
       font: inherit;
-      font-size: 13px;
+      font-size: 12px;
       text-align: left;
       cursor: pointer;
     }
     .menu button:hover { background: rgba(255, 255, 255, 0.1); }
     .menu-label {
       display: block;
-      padding: 3px 10px 1px;
+      padding: 2px 10px 0;
       color: var(--faint);
-      font-size: 10px;
+      font-size: 9px;
       font-weight: 600;
       letter-spacing: 0.08em;
       text-transform: uppercase;
     }
-    .menu-sep { display: block; height: 1px; margin: 3px 8px; background: var(--rule); }
+    .menu-sep { display: block; height: 1px; margin: 2px 8px; background: var(--rule); }
     .menu .check { margin-left: auto; color: var(--accent); font-weight: 700; }
     .menu .check[hidden] { display: none; }
     .menu i {
@@ -201,6 +201,7 @@
       cursor: pointer;
     }
     .hero { display: flex; align-items: flex-end; gap: 14px; }
+    .hero[hidden], .grade[hidden], .score-block[hidden] { display: none; }
     .grade {
       margin: 0;
       font-size: var(--grade-size);
@@ -309,6 +310,8 @@
       <button type="button" data-size="standard">Standard</button>
       <button type="button" data-size="large">Large</button>
       <span class="menu-sep"></span>
+      <button type="button" id="grade-toggle">Grade <b class="check" id="grade-check">✓</b></button>
+      <button type="button" id="score-toggle">Weighted score <b class="check" id="score-check">✓</b></button>
       <button type="button" id="refresh-toggle">Refresh indicator <b class="check" id="refresh-check">✓</b></button>
       <button type="button" id="pin-toggle">Always on top <b class="check" id="pin-check">✓</b></button>
     </div>
