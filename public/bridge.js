@@ -96,6 +96,10 @@
         : Promise.resolve();
     },
 
+    startDrag() {
+      return isTauri ? invoke("start_widget_drag") : Promise.resolve();
+    },
+
     toggleWidget() {
       return isTauri ? invoke("toggle_widget") : Promise.resolve();
     },

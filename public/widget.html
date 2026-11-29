@@ -65,12 +65,9 @@
       flex-direction: column;
       gap: var(--gap);
       overflow: hidden;
-      transition: background-color 0.35s ease, opacity 0.14s ease;
+      transition: background-color 0.35s ease;
       isolation: isolate;
     }
-    /* The desktop app hides the card while it corrects the webview surface on
-       open, then fades it in. Outside Tauri this never applies. */
-    :root.is-hiding .shell { opacity: 0; }
     /* A material has grain. Without it a flat tint reads as a painted panel. */
     .shell::after {
       content: "";

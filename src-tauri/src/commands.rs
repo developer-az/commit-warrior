@@ -94,59 +94,69 @@ pub async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn fit_widget(
-    window: tauri::WebviewWindow,
+    window: tauri::Window,
     width: f64,
     height: f64,
 ) -> Result<(), String> {
-    window
-        .set_size(tauri::PhysicalSize::new(
-            width.max(1.0) as u32,
-            height.max(1.0) as u32,
-        ))
-        .map_err(|e| e.to_string())?;
+    apply_widget_size(&window, width, height)?;
     #[cfg(target_os = "windows")]
     crate::style_widget(&window);
     Ok(())
 }
 
-/// Cheap resize used while a drag is in flight: only the rounded region needs
-/// to follow the new bounds. Re-stripping the caption on every frame would
-/// flicker, so that happens once the drag settles (see `polish_widget`).
-#[tauri::command]
-pub fn resize_widget(
-    window: tauri::WebviewWindow,
+/// The webview is a child of the widget window with explicit bounds, so it does
+/// not follow the window on its own; both have to be sized together.
+fn apply_widget_size(
+    window: &tauri::Window,
     width: f64,
     height: f64,
 ) -> Result<(), String> {
+    let w = width.max(1.0) as u32;
+    let h = height.max(1.0) as u32;
     window
-        .set_size(tauri::PhysicalSize::new(
-            width.max(1.0) as u32,
-            height.max(1.0) as u32,
-        ))
+        .set_size(tauri::PhysicalSize::new(w, h))
         .map_err(|e| e.to_string())?;
+    if let Some(webview) = window.app_handle().get_webview("widget-view") {
+        let _ = webview.set_size(tauri::PhysicalSize::new(w, h));
+    }
+    Ok(())
+}
+
+/// Cheap resize used while a drag is in flight: only the rounded region needs
+/// to follow the new bounds.
+#[tauri::command]
+pub fn resize_widget(
+    window: tauri::Window,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    apply_widget_size(&window, width, height)?;
     #[cfg(target_os = "windows")]
     crate::apply_widget_region(&window);
     Ok(())
 }
 
 /// Restore the frameless, transparent, region-clipped presentation after a
-/// resize. Windows re-attaches non-client chrome when a window changes size,
-/// which shows up as a caption strip and opaque corners.
+/// resize.
 #[tauri::command]
-pub fn polish_widget(window: tauri::WebviewWindow) -> Result<(), String> {
+pub fn polish_widget(window: tauri::Window) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     crate::style_widget(&window);
     Ok(())
 }
 
 #[tauri::command]
-pub fn set_widget_always_on_top(
-    window: tauri::WebviewWindow,
-    on: bool,
-) -> Result<(), String> {
+pub fn set_widget_always_on_top(window: tauri::Window, on: bool) -> Result<(), String> {
     window
         .set_always_on_top(on)
         .map_err(|e| e.to_string())
+}
+
+/// Drag the widget from anywhere on the card. Going through a command avoids
+/// relying on the window-permission path from inside a child webview.
+#[tauri::command]
+pub fn start_widget_drag(window: tauri::Window) -> Result<(), String> {
+    window.start_dragging().map_err(|e| e.to_string())
 }
 
 #[tauri::command]

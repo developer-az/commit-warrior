@@ -3,6 +3,7 @@
   "identifier": "default",
   "description": "Commit Warrior desktop capabilities",
   "windows": ["main", "widget"],
+  "webviews": ["widget-view"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",

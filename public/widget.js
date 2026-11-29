@@ -323,7 +323,9 @@
       );
       restartIndicator();
     } catch (err) {
-      setStatus(err.message || "Could not load profile.", true);
+      const message =
+        typeof err === "string" ? err : err?.message || "Could not load profile.";
+      setStatus(message, true);
     }
   }
 
@@ -359,8 +361,7 @@
   document.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
     if (event.target.closest("button, input, form, a, .menu")) return;
-    const tauriWindow = window.__TAURI__?.window?.getCurrentWindow?.();
-    tauriWindow?.startDragging?.().catch?.(() => {});
+    window.__CW_BRIDGE__.startDrag().catch(() => {});
   });
 
   // Double-click anywhere on the card also opens the username editor.
@@ -457,28 +458,6 @@
   if (new URLSearchParams(window.location.search).get("menu") === "1") {
     menu.hidden = false;
     menuButton.setAttribute("aria-expanded", "true");
-  }
-
-  // The desktop shell hides the card while it corrects the WebView2 surface on
-  // open, then asks us to fade it in already in the right place.
-  window.__CW_WIDGET_HIDE__ = () => {
-    const shell = document.querySelector(".shell");
-    if (shell) shell.style.transition = "none";
-    document.documentElement.classList.add("is-hiding");
-  };
-  window.__CW_WIDGET_REVEAL__ = () => {
-    const shell = document.querySelector(".shell");
-    // Restore the fade before un-hiding so the card eases in rather than
-    // popping, but never animate the hide.
-    if (shell) shell.style.transition = "";
-    document.documentElement.classList.remove("is-hiding");
-  };
-  if (!window.__CW_BRIDGE__.isTauri) {
-    window.__CW_WIDGET_REVEAL__();
-  } else {
-    // The shell reveals us once the WebView2 surface has been corrected.
-    window.__CW_WIDGET_HIDE__();
-    setTimeout(window.__CW_WIDGET_REVEAL__, 2500);
   }
 
   setUserLabel(username);
