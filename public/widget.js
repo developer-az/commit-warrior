@@ -384,6 +384,12 @@
   applyIndicator();
   applyPin();
   setAppearance(initialAppearance());
+
+  if (new URLSearchParams(window.location.search).get("menu") === "1") {
+    menu.hidden = false;
+    menuButton.setAttribute("aria-expanded", "true");
+  }
+
   setUserLabel(username);
   if (username) refresh();
   setInterval(refresh, 60 * 1000);

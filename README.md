@@ -71,6 +71,12 @@ A small Apple-style desktop widget rather than a second app window:
   <img src="docs/widget-color.png" alt="Color appearance" width="210" />
 </p>
 
+<p align="center">
+  <img src="docs/widget-compact.png" alt="Compact size" width="190" />
+  <img src="docs/widget-menu.png" alt="Widget appearance and size menu" width="210" />
+  <img src="docs/widget-large.png" alt="Large size" width="240" />
+</p>
+
 ## What the stats include
 
 | Metric | Meaning |
