@@ -41,6 +41,23 @@
       return true;
     }
   })();
+  let customDimensions = (() => {
+    try {
+      const raw = localStorage.getItem("cw:dimensions");
+      if (!raw) return null;
+      const [w, h] = raw.split("x").map(Number);
+      return w >= 320 && h >= 320 ? [w, h] : null;
+    } catch {
+      return null;
+    }
+  })();
+  let pinned = (() => {
+    try {
+      return localStorage.getItem("cw:pinned") !== "off";
+    } catch {
+      return true;
+    }
+  })();
 
   function formatNumber(value) {
     return new Intl.NumberFormat("en-US").format(Number(value) || 0);
@@ -66,15 +83,28 @@
     menuButton.setAttribute("aria-expanded", "false");
   }
 
+  function dimensions() {
+    return customDimensions || SIZES[widgetSize] || SIZES.standard;
+  }
+
   function applySize() {
-    document.documentElement.dataset.size = widgetSize;
-    const [width, height] = SIZES[widgetSize];
+    const [width, height] = dimensions();
     window.__CW_BRIDGE__.fitWidget(
       Math.round(width * dpr),
       Math.round(height * dpr)
     ).catch(() => {});
     try {
       localStorage.setItem("cw:size", widgetSize);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function applyPin() {
+    document.getElementById("pin-check").hidden = !pinned;
+    window.__CW_BRIDGE__.setAlwaysOnTop(pinned).catch(() => {});
+    try {
+      localStorage.setItem("cw:pinned", pinned ? "on" : "off");
     } catch {
       /* ignore */
     }
@@ -123,6 +153,12 @@
   menu.querySelectorAll("[data-size]").forEach((button) => {
     button.addEventListener("click", () => {
       widgetSize = button.dataset.size;
+      customDimensions = null;
+      try {
+        localStorage.removeItem("cw:dimensions");
+      } catch {
+        /* ignore */
+      }
       applySize();
       menu.hidden = true;
       menuButton.setAttribute("aria-expanded", "false");
@@ -132,6 +168,11 @@
   document.getElementById("refresh-toggle").addEventListener("click", () => {
     refreshIndicator = !refreshIndicator;
     applyIndicator();
+  });
+
+  document.getElementById("pin-toggle").addEventListener("click", () => {
+    pinned = !pinned;
+    applyPin();
   });
 
   document.addEventListener("click", (event) => {
@@ -266,8 +307,82 @@
     openForm();
   });
 
+  // Resize grip: continuous drag with 10px ticks, then persist the custom size.
+  const grip = document.getElementById("resize-grip");
+  let resizeStart = null;
+  let resizeW = 0;
+  let resizeH = 0;
+  let resizeQueued = false;
+
+  function queueResize(width, height) {
+    resizeW = width;
+    resizeH = height;
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => {
+      resizeQueued = false;
+      window.__CW_BRIDGE__.resizeWidget(
+        Math.round(resizeW * dpr),
+        Math.round(resizeH * dpr)
+      ).catch(() => {});
+    });
+  }
+
+  function finishResize(event) {
+    if (!resizeStart) return;
+    resizeStart = null;
+    try {
+      grip.releasePointerCapture(event.pointerId);
+    } catch {
+      /* ignore */
+    }
+    customDimensions = [resizeW, resizeH];
+    widgetSize = "custom";
+    try {
+      localStorage.setItem("cw:dimensions", `${resizeW}x${resizeH}`);
+    } catch {
+      /* ignore */
+    }
+    setStatus(`Resized ${resizeW} × ${resizeH}`);
+  }
+
+  grip.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    resizeStart = {
+      x: event.screenX,
+      y: event.screenY,
+      w: window.innerWidth,
+      h: window.innerHeight,
+    };
+    resizeW = resizeStart.w;
+    resizeH = resizeStart.h;
+    grip.setPointerCapture(event.pointerId);
+  });
+
+  grip.addEventListener("pointermove", (event) => {
+    if (!resizeStart) return;
+    const width = Math.min(
+      720,
+      Math.max(320, Math.round((resizeStart.w + event.screenX - resizeStart.x) / 10) * 10)
+    );
+    const height = Math.min(
+      760,
+      Math.max(320, Math.round((resizeStart.h + event.screenY - resizeStart.y) / 10) * 10)
+    );
+    if (width !== resizeW || height !== resizeH) {
+      queueResize(width, height);
+      setStatus(`${width} × ${height} · release to keep`);
+    }
+  });
+
+  grip.addEventListener("pointerup", finishResize);
+  grip.addEventListener("pointercancel", finishResize);
+
   applySize();
   applyIndicator();
+  applyPin();
   setAppearance(initialAppearance());
   setUserLabel(username);
   if (username) refresh();

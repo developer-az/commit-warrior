@@ -20,23 +20,11 @@
       --heat-3: rgba(255, 255, 255, 0.76);
       --heat-4: #ffffff;
       --radius: 28px;
-      --grade-size: 82px;
-      --cell: 9px;
-      --pad: 20px;
-      --gap: 13px;
+      --grade-size: clamp(56px, 19vw, 104px);
+      --cell: clamp(6px, 2.1vw, 12px);
+      --pad: clamp(14px, 4.5vw, 26px);
+      --gap: clamp(9px, 3vh, 17px);
       --font: "SF Pro Display", "SF Pro Text", -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif;
-    }
-    :root[data-size="compact"] {
-      --grade-size: 64px;
-      --cell: 7px;
-      --pad: 16px;
-      --gap: 10px;
-    }
-    :root[data-size="large"] {
-      --grade-size: 96px;
-      --cell: 11px;
-      --pad: 24px;
-      --gap: 16px;
     }
     :root[data-appearance="clear"] {
       --glass: rgba(22, 24, 26, 0.38);
@@ -243,6 +231,25 @@
     .metric + .metric { padding-left: 12px; border-left: 1px solid var(--rule); }
     .metric span { display: block; color: var(--muted); font-size: 11px; }
     .metric strong { display: block; margin-top: 3px; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+    .pulse { margin-top: auto; }
+    .resize-grip {
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border: 0;
+      background: none;
+      color: var(--faint);
+      cursor: nwse-resize;
+      opacity: 0.5;
+      touch-action: none;
+      transition: opacity 0.15s ease, color 0.15s ease;
+    }
+    .resize-grip:hover,
+    .resize-grip:active { opacity: 1; color: var(--ink); }
     .pulse-head { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--faint); font-size: 11px; }
     .pulse-grid {
       display: grid;
@@ -303,6 +310,7 @@
       <button type="button" data-size="large">Large</button>
       <span class="menu-sep"></span>
       <button type="button" id="refresh-toggle">Refresh indicator <b class="check" id="refresh-check">✓</b></button>
+      <button type="button" id="pin-toggle">Always on top <b class="check" id="pin-check">✓</b></button>
     </div>
 
     <form class="form" id="widget-form" hidden>
@@ -334,6 +342,12 @@
       <p class="status" id="widget-status">Click @username to load a profile.</p>
       <div class="refresh-track" id="refresh-track" hidden><i id="refresh-bar"></i></div>
     </div>
+
+    <button type="button" class="resize-grip" id="resize-grip" aria-label="Resize widget" title="Drag to resize">
+      <svg viewBox="0 0 18 18" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+        <path d="M4 14 14 4M9 14l5-5M13 14l1-1" />
+      </svg>
+    </button>
   </main>
 
   <script src="/bridge.js"></script>

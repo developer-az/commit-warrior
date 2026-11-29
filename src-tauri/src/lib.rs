@@ -55,17 +55,8 @@ fn strip_caption(window: &tauri::WebviewWindow) {
 }
 
 #[cfg(target_os = "windows")]
-pub(crate) fn style_widget(window: &tauri::WebviewWindow) {
-    // Config is not enough on Windows once the window is transparent and
-    // region-clipped; force the non-client frame off at runtime.
-    let _ = window.set_decorations(false);
-    let _ = window.set_shadow(false);
-    let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
-    strip_caption(window);
+pub(crate) fn apply_widget_region(window: &tauri::WebviewWindow) {
     if let Ok(hwnd) = window.hwnd() {
-        if std::env::var("CW_NO_BLUR").is_err() {
-            let _ = window_vibrancy::apply_blur(window, Some((14, 24, 18, 120)));
-        }
         let size = window.outer_size().unwrap_or_default();
         let scale = window.scale_factor().unwrap_or(1.0);
         let radius = (30.0 * scale) as i32;
@@ -84,6 +75,20 @@ pub(crate) fn style_widget(window: &tauri::WebviewWindow) {
             }
         }
     }
+}
+
+pub(crate) fn style_widget(window: &tauri::WebviewWindow) {
+    // Config is not enough on Windows once the window is transparent and
+    // region-clipped; force the non-client frame off at runtime.
+    let _ = window.set_decorations(false);
+    let _ = window.set_shadow(false);
+    let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+    strip_caption(window);
+    if std::env::var("CW_NO_BLUR").is_err() {
+        let _ = window_vibrancy::apply_blur(window, Some((14, 24, 18, 120)));
+    }
+    #[cfg(target_os = "windows")]
+    apply_widget_region(window);
 }
 
 /// Show the floating mini window, or hide it when already visible.
@@ -127,6 +132,8 @@ pub fn run() {
             commands::check_update,
             commands::install_update,
             commands::fit_widget,
+            commands::resize_widget,
+            commands::set_widget_always_on_top,
         ])
         .setup(|app| {
             let widget = tauri::WebviewWindowBuilder::new(

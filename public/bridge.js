@@ -80,6 +80,18 @@
         : Promise.resolve();
     },
 
+    resizeWidget(width, height) {
+      return isTauri
+        ? invoke("resize_widget", { width, height })
+        : Promise.resolve();
+    },
+
+    setAlwaysOnTop(on) {
+      return isTauri
+        ? invoke("set_widget_always_on_top", { on })
+        : Promise.resolve();
+    },
+
     toggleWidget() {
       return isTauri ? invoke("toggle_widget") : Promise.resolve();
     },

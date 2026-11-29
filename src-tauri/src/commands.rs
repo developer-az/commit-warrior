@@ -110,6 +110,33 @@ pub fn fit_widget(
 }
 
 #[tauri::command]
+pub fn resize_widget(
+    window: tauri::WebviewWindow,
+    width: f64,
+    height: f64,
+) -> Result<(), String> {
+    window
+        .set_size(tauri::PhysicalSize::new(
+            width.max(1.0) as u32,
+            height.max(1.0) as u32,
+        ))
+        .map_err(|e| e.to_string())?;
+    #[cfg(target_os = "windows")]
+    crate::apply_widget_region(&window);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_widget_always_on_top(
+    window: tauri::WebviewWindow,
+    on: bool,
+) -> Result<(), String> {
+    window
+        .set_always_on_top(on)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn toggle_widget(app: tauri::AppHandle) -> Result<(), String> {
     toggle_widget_window(&app).map_err(|e| e.to_string())
 }
