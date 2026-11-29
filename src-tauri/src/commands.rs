@@ -109,6 +109,9 @@ pub fn fit_widget(
     Ok(())
 }
 
+/// Cheap resize used while a drag is in flight: only the rounded region needs
+/// to follow the new bounds. Re-stripping the caption on every frame would
+/// flicker, so that happens once the drag settles (see `polish_widget`).
 #[tauri::command]
 pub fn resize_widget(
     window: tauri::WebviewWindow,
@@ -123,6 +126,16 @@ pub fn resize_widget(
         .map_err(|e| e.to_string())?;
     #[cfg(target_os = "windows")]
     crate::apply_widget_region(&window);
+    Ok(())
+}
+
+/// Restore the frameless, transparent, region-clipped presentation after a
+/// resize. Windows re-attaches non-client chrome when a window changes size,
+/// which shows up as a caption strip and opaque corners.
+#[tauri::command]
+pub fn polish_widget(window: tauri::WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    crate::style_widget(&window);
     Ok(())
 }
 

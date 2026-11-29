@@ -86,6 +86,10 @@
         : Promise.resolve();
     },
 
+    polishWidget() {
+      return isTauri ? invoke("polish_widget") : Promise.resolve();
+    },
+
     setAlwaysOnTop(on) {
       return isTauri
         ? invoke("set_widget_always_on_top", { on })

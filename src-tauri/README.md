@@ -21,6 +21,29 @@ click or the "Toggle widget" menu item) or from the **Widget** button in the mai
 It reads the last loaded username from local storage, accepts a new one, and refreshes
 every 60 seconds.
 
+### The glass
+
+The card draws its own material: a tinted translucent background, a hairline edge and a
+fine grain, over a window whose background is fully transparent. The window is clipped
+with `SetWindowRgn` to the same rounded shape the CSS card draws, so the corners are real
+holes rather than dark triangles. Three details are load-bearing:
+
+- `CreateRoundRectRgn` takes the **width and height of the corner ellipse**, not the
+  radius. Passing the radius draws a much tighter corner than the CSS card and leaves
+  tinted wedges outside it. `apply_widget_region` doubles the value, using the same
+  `clamp(24px, 7.2vw, 44px)` curve as `--radius`.
+- Windows reattaches non-client chrome when a window is resized, which shows up as a
+  caption strip and opaque corners. `resize_widget` re-clips the region each frame and
+  `polish_widget` restores the frameless state once the drag settles.
+- WebView2 keeps the surface bounds it was created with until the window receives a real
+  resize, so the first frame showed a band of stale window chrome along the top edge.
+  `nudge_widget_bounds` forces one genuine resize before the widget is ever shown.
+
+`window-vibrancy` is still wired up behind `CW_MATERIAL` (`none`, `blur`, `acrylic`,
+`mica`), but on current Windows 11 builds all three materials resolve to a flat opaque
+sheet behind a transparent, region-clipped window. The widget therefore defaults to
+`none` and draws its own glass.
+
 ## Build
 
 Requires Rust (1.88+) and the WebView2 runtime (present on Windows 10/11).
@@ -57,6 +80,10 @@ The CI workflow does this automatically when a `v*` tag is pushed, using the
 - `GITHUB_TOKEN` / `GH_TOKEN` — optional; raises GitHub rate limits.
 - `PUBLIC_BASE_URL` — the public host used in generated README markdown
   (default `https://commit-warrior.vercel.app`).
+- `CW_MATERIAL` — `none` (default) / `blur` / `acrylic` / `mica`; see *The glass* above.
+- `CW_WIDGET_QUERY` — extra query string for the widget URL, e.g. `debug=1&menu=1`.
+- `CW_WIDGET_OPEN` — show the widget on launch instead of waiting for the tray.
+- `CW_NO_BLUR` — skip the native material entirely.
 
 ## Tests
 

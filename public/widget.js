@@ -187,18 +187,27 @@
     button.addEventListener("click", () => setAppearance(button.dataset.appearance));
   });
 
+  function settleWidgetShell() {
+    window.__CW_BRIDGE__.polishWidget().catch(() => {});
+    setTimeout(() => {
+      window.__CW_BRIDGE__.polishWidget().catch(() => {});
+    }, 140);
+  }
+
   sizeSlider.addEventListener("input", () => {
     const value = Number(sizeSlider.value);
     sizeValue.textContent = `${value} × ${value}`;
-    customDimensions = [value, value];
-    widgetSize = "custom";
-    queueResize(value, value);
   });
 
   sizeSlider.addEventListener("change", () => {
     const value = Number(sizeSlider.value);
     customDimensions = [value, value];
     widgetSize = "custom";
+    window.__CW_BRIDGE__.resizeWidget(
+      Math.round(value * dpr),
+      Math.round(value * dpr)
+    ).catch(() => {});
+    settleWidgetShell();
     try {
       localStorage.setItem("cw:dimensions", `${value}x${value}`);
       localStorage.setItem("cw:size", "custom");
@@ -401,6 +410,7 @@
     } catch {
       /* ignore */
     }
+    settleWidgetShell();
     setStatus(`Resized ${resizeW} × ${resizeH}`);
   }
 
@@ -452,4 +462,19 @@
   setUserLabel(username);
   if (username) refresh();
   setInterval(refresh, 60 * 1000);
+
+  if (params.get("debug") === "1") {
+    const host = document.createElement("pre");
+    host.style.cssText =
+      "position:fixed;left:0;bottom:0;margin:0;padding:5px 7px;font:11px/1.35 monospace;color:#fff;background:rgba(0,0,0,.78);z-index:99;white-space:pre";
+    document.body.appendChild(host);
+    const tick = () => {
+      const box = document.querySelector(".shell").getBoundingClientRect();
+      host.textContent =
+        `vw ${window.innerWidth} vh ${window.innerHeight} dpr ${window.devicePixelRatio}\n` +
+        `shell ${Math.round(box.left)},${Math.round(box.top)} ${Math.round(box.width)}x${Math.round(box.height)}`;
+    };
+    tick();
+    setTimeout(tick, 1500);
+  }
 })();

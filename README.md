@@ -54,13 +54,13 @@ Updates are signed with the key stored outside the repo. Releases published from
 
 A small Apple-style desktop widget rather than a second app window:
 
-- **Real desktop glass**: the Windows blur sits behind the card and the window is clipped to the same rounded shape, so the wallpaper shows through.
+- **Translucent material, not a panel**: a tinted glass card with a hairline edge, a fine grain and fully transparent rounded corners, so whatever is behind it shows through. The window itself is clipped to the same rounded shape, so there is no frame, caption or shadow.
 - **Tinted / Clear / Color** appearances, switched from the `•••` menu and remembered between launches.
-- **Drag the bottom-right grip** to resize freely in 10px ticks, or use the ticked **Size slider** in the menu (320–720px in 20px steps). Both remember the last size and the layout reflows continuously.
+- **Size slider** in the `•••` menu: 320–720px in 20px ticks with a live readout, plus a free **resize grip** for independent width and height in 10px ticks. Type, padding, corner radius and the heatmap all scale with the card.
 - **Always on top** toggle in the same menu, for keeping it above other windows or letting it sit behind them.
 - **Grade and Weighted score** can each be hidden from the menu for a stats-only widget.
 - Optional refresh progress indicator for the next 60-second check, toggleable in the menu.
-- 28px continuous rounded card with transparent corners, no logo or persistent form.
+- No logo or persistent form; everything else lives behind the menu.
 - One lead grade and score bar, then current streak, today's contributions and all-time commits.
 - A 26-week contribution pulse, the same calendar the dashboard uses.
 - Click the `@username` (or double-click the card) to change profiles; drag anywhere on the card.
