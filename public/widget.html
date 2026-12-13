@@ -44,6 +44,8 @@
       --pad: clamp(10px, 4.6vw, 32px);
       --gap: clamp(6px, 3vh, 20px);
       --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
     }
     :root[data-appearance="clear"] {
       --glass: rgba(14, 16, 18, 0.42);
@@ -149,37 +151,62 @@
       display: grid; place-items: center;
       border: 1px solid var(--rule);
       border-radius: 50%;
-      background: transparent;
+      background: rgba(255, 255, 255, 0.03);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
       color: var(--muted);
       line-height: 1;
       cursor: pointer;
       opacity: 0.75;
-      transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      transition: opacity 0.15s ease, background 0.15s ease, border-color 0.15s ease, transform 0.15s var(--ease-out);
     }
-    .icon-btn svg { width: 60%; height: 60%; }
+    .icon-btn svg { width: 60%; height: 60%; transition: transform 0.25s var(--ease-pop); }
     .shell:hover .icon-btn,
     .icon-btn:focus-visible { opacity: 1; }
     .icon-btn:hover {
-      background: rgba(255, 255, 255, 0.06);
+      background: rgba(255, 255, 255, 0.09);
       border-color: var(--faint);
       color: var(--ink);
     }
+    .icon-btn:active { transform: scale(0.92); }
+    .icon-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .icon-btn[aria-expanded="true"] {
+      opacity: 1;
+      background: rgba(255, 255, 255, 0.13);
+      border-color: var(--faint);
+      color: var(--ink);
+    }
+    .icon-btn[aria-expanded="true"] svg { transform: rotate(90deg); }
     .menu {
       position: absolute;
-      top: 52px;
-      right: 18px;
+      top: calc(var(--pad) + clamp(26px, 5.2vw, 34px) + 10px);
+      right: var(--pad);
       z-index: 4;
-      width: 182px;
+      width: min(192px, calc(100% - var(--pad) * 2));
       max-height: calc(100vh - 68px);
       overflow-y: auto;
-      padding: 7px;
-      border-radius: 20px;
-      background: rgba(20, 23, 22, 0.62);
+      padding: 8px;
+      border-radius: 18px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015)),
+        rgba(17, 20, 19, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       box-shadow:
-        inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-        0 24px 60px rgba(0, 0, 0, 0.4);
-      backdrop-filter: blur(40px) saturate(180%);
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 1px 2px rgba(2, 6, 12, 0.35),
+        0 12px 32px rgba(2, 6, 12, 0.35),
+        0 28px 70px rgba(2, 6, 12, 0.4);
+      backdrop-filter: blur(44px) saturate(190%);
       scrollbar-width: none;
+      transform-origin: top right;
+      animation: menu-in 0.24s var(--ease-pop) both;
+    }
+    .menu.closing { animation: menu-out 0.13s ease-in both; }
+    @keyframes menu-in {
+      from { opacity: 0; transform: translateY(-6px) scale(0.95); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes menu-out {
+      to { opacity: 0; transform: translateY(-4px) scale(0.97); }
     }
     .menu::-webkit-scrollbar { display: none; }
     .menu[hidden] { display: none; }
@@ -188,29 +215,39 @@
       display: flex;
       align-items: center;
       gap: 9px;
-      padding: 5px 9px;
+      padding: 7px 10px;
       border: 0;
-      border-radius: 9px;
+      border-radius: 10px;
       background: none;
       color: var(--ink);
       font: inherit;
-      font-size: 12px;
+      font-size: 12.5px;
+      font-weight: 500;
       letter-spacing: -0.01em;
       text-align: left;
       cursor: pointer;
-      transition: background 0.12s ease;
+      transition: background 0.14s var(--ease-out), transform 0.14s var(--ease-out);
     }
-    .menu button:hover { background: rgba(255, 255, 255, 0.1); }
+    .menu button:hover { background: rgba(255, 255, 255, 0.09); transform: translateX(1px); }
+    .menu button:active { transform: translateX(1px) scale(0.985); }
+    .menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    .menu button svg.ic {
+      width: 16px; height: 16px; flex: none;
+      color: var(--muted);
+      transition: color 0.14s ease;
+    }
+    .menu button:hover svg.ic { color: var(--ink); }
     .menu-label {
       display: block;
-      padding: 2px 10px 0;
+      padding: 7px 10px 3px;
       color: var(--faint);
       font-size: 9px;
       font-weight: 600;
-      letter-spacing: 0.08em;
+      letter-spacing: 0.1em;
       text-transform: uppercase;
     }
-    .menu-sep { display: block; height: 1px; margin: 2px 8px; background: var(--rule); }
+    .menu-label:first-child { padding-top: 2px; }
+    .menu-sep { display: block; height: 1px; margin: 5px 8px; background: var(--rule); }
     .size-control { padding: 2px 10px 4px; }
     .size-head {
       display: flex;
@@ -220,36 +257,58 @@
     }
     .size-head span:last-child { color: var(--ink); font-variant-numeric: tabular-nums; }
     .size-slider {
+      --fill: 35%;
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
-      height: 2px;
-      margin: 10px 0 6px;
-      border-radius: 1px;
-      background: var(--track);
+      height: 4px;
+      margin: 10px 0 7px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent) var(--fill), var(--track) var(--fill));
       outline: none;
     }
     .size-slider::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 14px;
-      height: 14px;
-      border: 0;
+      width: 17px;
+      height: 17px;
+      border: 1px solid rgba(0, 0, 0, 0.25);
       border-radius: 50%;
-      background: var(--ink);
+      background: #fff;
       cursor: grab;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 10px rgba(0, 0, 0, 0.3);
+      transition: transform 0.15s var(--ease-pop);
     }
-    .size-slider::-webkit-slider-thumb:active { cursor: grabbing; }
+    .size-slider::-webkit-slider-thumb:active { cursor: grabbing; transform: scale(1.18); }
+    .size-slider::-moz-range-thumb {
+      width: 17px; height: 17px;
+      border: 1px solid rgba(0, 0, 0, 0.25);
+      border-radius: 50%;
+      background: #fff;
+      cursor: grab;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 10px rgba(0, 0, 0, 0.3);
+    }
+    .size-slider::-moz-range-track { height: 4px; border-radius: 999px; background: var(--track); }
+    .size-slider::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--accent); }
+    .size-slider:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
     .size-ticks { display: flex; justify-content: space-between; padding: 0 1px; }
     .menu .size-ticks i {
-      width: 1px;
-      height: 4px;
-      border-radius: 0;
+      width: 1.5px;
+      height: 5px;
+      border-radius: 1px;
       background: var(--rule);
       box-shadow: none;
     }
-    .menu .check { margin-left: auto; color: var(--accent); font-weight: 600; }
+    .menu .check {
+      margin-left: auto;
+      display: grid; place-items: center;
+      width: 18px; height: 18px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 22%, transparent);
+      color: var(--accent);
+      flex: none;
+    }
+    .menu .check svg { display: block; width: 11px; height: 11px; }
     .menu .check[hidden] { display: none; }
     .menu i {
       flex: none;
@@ -261,16 +320,18 @@
     .menu i.tinted { background: rgba(18, 86, 50, 0.9); }
     .accent-row { display: flex; gap: 5px; padding: 4px 8px 8px; align-items: center; }
     .menu .accent-sw {
-      width: 19px; height: 19px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 1px 4px rgba(0, 0, 0, 0.35);
-      transition: transform 0.12s ease;
+      width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), inset 0 1px 2px rgba(255, 255, 255, 0.25), 0 2px 6px rgba(0, 0, 0, 0.35);
+      transition: transform 0.18s var(--ease-pop), box-shadow 0.18s ease;
     }
-    .menu .accent-sw:hover { transform: scale(1.12); background-color: transparent; }
-    .menu .accent-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px #0b0d10, 0 0 0 4px #fff; }
+    .menu .accent-sw:hover { transform: scale(1.18); background-color: transparent; }
+    .menu .accent-sw:active { transform: scale(1.05); }
+    .menu .accent-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px rgba(10, 12, 14, 0.9), 0 0 0 3.5px #fff, 0 2px 6px rgba(0, 0, 0, 0.35); }
     .menu .accent-custom {
-      width: 19px; height: 19px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+      width: 22px; height: 22px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), 0 2px 6px rgba(0, 0, 0, 0.35);
       overflow: hidden; position: relative;
+      transition: transform 0.18s var(--ease-pop);
     }
     .menu .accent-custom:hover { background-color: transparent; }
     .accent-custom input { position: absolute; inset: -6px; opacity: 0; cursor: pointer; }
@@ -278,43 +339,60 @@
       position: absolute;
       left: 18px;
       right: 18px;
-      top: 50px;
+      top: calc(var(--pad) + clamp(26px, 5.2vw, 34px) + 10px);
       z-index: 3;
       display: flex;
       gap: 8px;
-      padding: 7px;
+      padding: 8px;
       border-radius: 18px;
-      background: rgba(20, 23, 22, 0.72);
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015)),
+        rgba(17, 20, 19, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.1);
       box-shadow:
-        inset 0 0 0 1px rgba(255, 255, 255, 0.08),
-        0 24px 60px rgba(0, 0, 0, 0.4);
-      backdrop-filter: blur(40px) saturate(180%);
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        0 1px 2px rgba(2, 6, 12, 0.35),
+        0 12px 32px rgba(2, 6, 12, 0.35),
+        0 28px 70px rgba(2, 6, 12, 0.4);
+      backdrop-filter: blur(44px) saturate(190%);
+      transform-origin: top left;
+      animation: menu-in 0.24s var(--ease-pop) both;
     }
     .form[hidden] { display: none; }
     .form input {
       flex: 1; min-width: 0;
-      height: 32px;
-      padding: 0 10px;
+      height: 34px;
+      padding: 0 11px;
       border: 0;
-      border-radius: 9px;
-      background: rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
       color: var(--ink);
       font: inherit;
-      font-size: 12px;
+      font-size: 12.5px;
+      transition: box-shadow 0.15s ease, background 0.15s ease;
     }
-    .form input:focus { outline: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); }
+    .form input:focus {
+      outline: none;
+      background: rgba(255, 255, 255, 0.1);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+    }
     .form button {
-      height: 32px;
-      padding: 0 13px;
+      height: 34px;
+      padding: 0 15px;
       border: 0;
-      border-radius: 9px;
-      background: var(--ink);
-      color: #111417;
+      border-radius: 10px;
+      background: linear-gradient(180deg, var(--a-to), var(--a-from));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px rgba(0, 0, 0, 0.3);
+      color: #0c1210;
       font: inherit;
-      font-size: 12px;
-      font-weight: 600;
+      font-size: 12.5px;
+      font-weight: 700;
       cursor: pointer;
+      transition: transform 0.15s var(--ease-out), filter 0.15s ease;
     }
+    .form button:hover { filter: brightness(1.07); }
+    .form button:active { transform: scale(0.96); }
     .hero { display: flex; align-items: flex-end; gap: clamp(10px, 2.8vw, 22px); }
     .hero[hidden], .grade[hidden], .score-block[hidden] { display: none; }
     .grade {
@@ -425,6 +503,9 @@
     @media (prefers-reduced-motion: reduce) {
       .pulse-grid i.is-today { animation: none; }
       .bar i { transition: none; }
+      .menu, .form { animation: none; }
+      .icon-btn svg, .menu button, .icon-btn { transition: none; }
+      .menu button:hover, .menu button:active { transform: none; }
     }
     .foot { display: flex; flex-direction: column; gap: 6px; }
     .status { margin: 0; color: var(--faint); font-size: clamp(10px, 2vw, 14px); }
@@ -464,13 +545,15 @@
       .metric .delta { display: none; }
       .pulse-head { margin-bottom: 5px; }
       .menu {
-        top: 44px;
-        right: 12px;
-        width: 166px;
-        padding: 5px;
+        top: calc(var(--pad) + 26px + 8px);
+        right: var(--pad);
+        width: min(172px, calc(100% - var(--pad) * 2));
+        padding: 6px;
         max-height: calc(100vh - 54px);
       }
-      .menu button { padding: 2px 8px; font-size: 11px; }
+      .accent-row { gap: 4px; padding: 4px 6px 6px; }
+      .menu .accent-sw, .menu .accent-custom { width: 18px; height: 18px; }
+      .menu button { padding: 5px 8px; font-size: 11.5px; }
       .menu-label { display: none; }
       .menu-sep { margin: 2px 6px; }
       .menu i { width: 14px; height: 14px; }
@@ -500,8 +583,8 @@
 
     <div class="menu" id="widget-menu" hidden>
       <span class="menu-label">Finish</span>
-      <button type="button" data-appearance="tinted"><i class="tinted"></i>Tinted</button>
-      <button type="button" data-appearance="clear"><i class="clear"></i>Clear</button>
+      <button type="button" data-appearance="tinted"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c2.8 3.6 5.5 6.7 5.5 10a5.5 5.5 0 1 1-11 0c0-3.3 2.7-6.4 5.5-10Z"/></svg>Tinted</button>
+      <button type="button" data-appearance="clear"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 4.7-9 4.7-9-4.7L12 3Z"/><path d="m3 12.3 9 4.7 9-4.7"/></svg>Clear</button>
       <span class="menu-label">Accent</span>
       <div class="accent-row" role="group" aria-label="Accent gradient">
         <button type="button" class="accent-sw" data-accent="mint" aria-pressed="true" title="Mint" style="background:linear-gradient(135deg,#45e06a,#58a6ff)"></button>
@@ -519,12 +602,12 @@
         <div class="size-ticks"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </div>
       <span class="menu-sep"></span>
-      <button type="button" id="grade-toggle">Grade <b class="check" id="grade-check">✓</b></button>
-      <button type="button" id="score-toggle">Weighted score <b class="check" id="score-check">✓</b></button>
-      <button type="button" id="refresh-toggle">Refresh indicator <b class="check" id="refresh-check">✓</b></button>
-      <button type="button" id="pin-toggle">Always on top <b class="check" id="pin-check">✓</b></button>
-      <button type="button" id="pet-toggle">Sir Commits pet <b class="check" id="pet-check">✓</b></button>
-      <button type="button" id="pet-roam-toggle">Pet roaming <b class="check" id="pet-roam-check">✓</b></button>
+      <button type="button" id="grade-toggle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="9" r="5"/><path d="m8.6 13.2-1.4 7.3 4.8-2.6 4.8 2.6-1.4-7.3"/></svg>Grade <b class="check" id="grade-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
+      <button type="button" id="score-toggle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14.5a8 8 0 1 1 16 0"/><path d="M12 14.5 15.5 11"/><circle cx="12" cy="14.5" r="1.3" fill="currentColor" stroke="none"/></svg>Weighted score <b class="check" id="score-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
+      <button type="button" id="refresh-toggle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5 6 4-12 2.5 6h5"/></svg>Refresh indicator <b class="check" id="refresh-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
+      <button type="button" id="pin-toggle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.5s-6.5-5.9-6.5-10.8a6.5 6.5 0 1 1 13 0C18.5 15.6 12 21.5 12 21.5Z"/><circle cx="12" cy="10.8" r="2.3"/></svg>Always on top <b class="check" id="pin-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
+      <button type="button" id="pet-toggle"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="4.6" ry="3.9"/><circle cx="5.8" cy="11.2" r="1.9"/><circle cx="9.6" cy="8.4" r="2"/><circle cx="14.4" cy="8.4" r="2"/><circle cx="18.2" cy="11.2" r="1.9"/></svg>Sir Commits pet <b class="check" id="pet-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
+      <button type="button" id="pet-roam-toggle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><path d="m9 5 3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>Pet roaming <b class="check" id="pet-roam-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
     </div>
 
     <form class="form" id="widget-form" hidden>

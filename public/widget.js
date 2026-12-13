@@ -8,6 +8,23 @@
   const sizeSlider = document.getElementById("size-slider");
   const sizeValue = document.getElementById("size-value");
 
+  // Menu open/close with a short exit animation (closeMenu is used by the
+  // toggle button, outside clicks, and appearance changes).
+  function openMenu() {
+    menu.classList.remove("closing");
+    menu.hidden = false;
+    menuButton.setAttribute("aria-expanded", "true");
+  }
+  function closeMenu() {
+    if (menu.hidden || menu.classList.contains("closing")) return;
+    menu.classList.add("closing");
+    setTimeout(() => {
+      menu.hidden = true;
+      menu.classList.remove("closing");
+      menuButton.setAttribute("aria-expanded", "false");
+    }, 130);
+  }
+
   const params = new URLSearchParams(window.location.search);
   let username = (
     params.get("username") ||
@@ -119,8 +136,7 @@
     } catch {
       /* ignore */
     }
-    menu.hidden = true;
-    menuButton.setAttribute("aria-expanded", "false");
+    closeMenu();
   }
 
   const ACCENTS = ["mint", "peach", "grape", "sunset", "lagoon", "mono"];
@@ -191,6 +207,7 @@
     if (sizeSlider) {
       sizeSlider.value = String(Math.min(720, Math.max(MIN_SIZE, Math.round(width / 20) * 20)));
       sizeValue.textContent = `${width} × ${height}`;
+      syncSliderFill();
     }
     try {
       localStorage.setItem("cw:size", widgetSize);
@@ -257,9 +274,8 @@
   }
 
   menuButton.addEventListener("click", () => {
-    const open = menu.hidden;
-    menu.hidden = !open;
-    menuButton.setAttribute("aria-expanded", String(open));
+    if (menu.hidden || menu.classList.contains("closing")) openMenu();
+    else closeMenu();
   });
 
   menu.querySelectorAll("[data-appearance]").forEach((button) => {
@@ -304,10 +320,16 @@
     }, 140);
   }
 
+  function syncSliderFill() {
+    const pct = ((Number(sizeSlider.value) - 200) / (720 - 200)) * 100;
+    sizeSlider.style.setProperty("--fill", `${pct.toFixed(1)}%`);
+  }
   sizeSlider.addEventListener("input", () => {
     const value = Number(sizeSlider.value);
     sizeValue.textContent = `${value} × ${value}`;
+    syncSliderFill();
   });
+  syncSliderFill();
 
   sizeSlider.addEventListener("change", () => {
     const value = Number(sizeSlider.value);
@@ -350,8 +372,7 @@
   document.addEventListener("click", (event) => {
     if (menu.hidden) return;
     if (event.target.closest(".menu, #widget-menu-btn")) return;
-    menu.hidden = true;
-    menuButton.setAttribute("aria-expanded", "false");
+    closeMenu();
   });
 
   function renderPulse(days) {
@@ -595,6 +616,7 @@
       Math.min(720, Math.max(MIN_SIZE, Math.round(resizeW / 20) * 20))
     );
     sizeValue.textContent = `${resizeW} × ${resizeH}`;
+    syncSliderFill();
     try {
       localStorage.setItem("cw:dimensions", `${resizeW}x${resizeH}`);
       localStorage.setItem("cw:size", "custom");

@@ -1341,3 +1341,256 @@ button {
   }
 }
 
+/* Presence polish — native, layered, springy.
+   The desktop app should feel like a native tool (crisp hairlines, real
+   elevation, origin-aware press physics), not a web form. Later rules win
+   over the base styles above at equal specificity. */
+:root {
+  color-scheme: dark;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ring: 0 0 0 3px rgba(88, 166, 255, 0.22);
+  --shadow-card:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 2px rgba(2, 6, 12, 0.35),
+    0 8px 24px rgba(2, 6, 12, 0.28);
+  --shadow-pop:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 1px 2px rgba(2, 6, 12, 0.4),
+    0 16px 40px rgba(2, 6, 12, 0.45);
+}
+
+body {
+  background:
+    radial-gradient(1100px 560px at 12% -10%, rgba(88, 166, 255, 0.07), transparent 60%),
+    radial-gradient(900px 520px at 92% 0%, rgba(63, 185, 80, 0.05), transparent 55%),
+    var(--bg);
+  font-optical-sizing: auto;
+}
+
+.topbar {
+  background: rgba(11, 13, 16, 0.72);
+  backdrop-filter: blur(16px) saturate(160%);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 12px 32px rgba(2, 6, 12, 0.25);
+}
+
+.brand-glyph {
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.01)), var(--surface-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 8px rgba(2, 6, 12, 0.3);
+  color: var(--green);
+}
+
+.brand-text {
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.gh-link {
+  padding: 0.45rem 0.8rem;
+  border-radius: 999px;
+  transition: background-color 0.18s var(--ease-out), color 0.18s ease, transform 0.15s var(--ease-out);
+}
+
+.gh-link:hover { background: var(--surface-2); }
+.gh-link:active { transform: scale(0.97); }
+
+.widget-button {
+  border-radius: 999px;
+  border-color: var(--line-strong);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.01)), var(--surface-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 14px rgba(2, 6, 12, 0.3);
+  font-weight: 600;
+  transition: transform 0.18s var(--ease-out), box-shadow 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.widget-button:hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 8px 22px rgba(2, 6, 12, 0.38);
+}
+
+.update-banner {
+  border: 1px solid rgba(88, 166, 255, 0.25);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent), var(--surface);
+  box-shadow: var(--shadow-pop);
+}
+
+.update-banner button {
+  box-shadow: 0 6px 18px rgba(2, 6, 12, 0.35);
+  transition: transform 0.15s var(--ease-out), filter 0.15s ease;
+}
+
+.update-banner button:active { transform: scale(0.96); }
+
+.hero h1 {
+  font-weight: 650;
+  letter-spacing: -0.032em;
+  line-height: 1.1;
+}
+
+.input-shell {
+  min-height: 44px;
+  border-radius: 12px;
+  background: rgba(32, 38, 45, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 2px 6px rgba(2, 6, 12, 0.25);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+.input-shell:focus-within {
+  border-color: var(--accent);
+  background: var(--surface-2);
+  box-shadow: var(--ring), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.input-shell input { font-size: 0.9rem; }
+.input-shell input:focus-visible { outline: none; }
+
+button {
+  transition: transform 0.15s var(--ease-out), background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+button:active:not(:disabled) { transform: scale(0.98); }
+
+.hero-form button {
+  background: linear-gradient(180deg, #2ea043, #238636);
+  border-color: rgba(240, 246, 252, 0.14);
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 22px rgba(35, 134, 54, 0.32);
+}
+
+.hero-form button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #35b04a, #2a9a3f);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 12px 28px rgba(35, 134, 54, 0.38);
+}
+
+.hero-form button:active:not(:disabled) { transform: translateY(0) scale(0.98); }
+
+.panel,
+.ledger,
+.contrib-card {
+  border-radius: 16px;
+  border-color: rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 42%), var(--surface);
+  box-shadow: var(--shadow-card);
+}
+
+.card-frame {
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.panel-head h2 {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.controls { font-size: 0.8rem; }
+.controls label,
+.card-picks .check { cursor: pointer; }
+.controls label:hover,
+.card-picks .check:hover { color: var(--ink-secondary); }
+
+.controls select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0.45rem 2rem 0.45rem 0.7rem;
+  border-radius: 10px;
+  border-color: var(--line-strong);
+  background-color: var(--surface-2);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none' stroke='%23a9b1bb' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 2px 8px rgba(2, 6, 12, 0.25);
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.controls select:hover { border-color: var(--accent); }
+
+.controls input[type="checkbox"],
+.card-picks input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 5px;
+  border: 1.5px solid var(--line-strong);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s var(--ease-pop);
+}
+
+.controls input[type="checkbox"]:hover,
+.card-picks input[type="checkbox"]:hover { border-color: var(--accent); }
+
+.controls input[type="checkbox"]:checked,
+.card-picks input[type="checkbox"]:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 8.5 3 3 6-7'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 10px;
+}
+
+.controls input[type="checkbox"]:active,
+.card-picks input[type="checkbox"]:active { transform: scale(0.88); }
+
+.copy-btn {
+  border-radius: 999px;
+  padding: 0.45rem 0.95rem;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 14px rgba(2, 6, 12, 0.3);
+}
+
+.copy-btn:hover { transform: translateY(-1px); }
+.copy-btn:active { transform: scale(0.96); }
+
+.code-block {
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), inset 0 2px 8px rgba(2, 6, 12, 0.3);
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection { background: rgba(88, 166, 255, 0.32); }
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-2) transparent;
+}
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--surface-2);
+  border-radius: 999px;
+  border: 2px solid var(--bg);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: var(--line-strong); background-clip: padding-box; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-link:active,
+  .widget-button:hover,
+  .hero-form button:hover:not(:disabled),
+  .copy-btn:hover { transform: none; }
+}
+
