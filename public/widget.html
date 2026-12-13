@@ -5,40 +5,73 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Commit Warrior Widget</title>
   <style>
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("/fonts/inter-latin.woff2") format("woff2");
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    @font-face {
+      font-family: "Inter";
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+      src: url("/fonts/inter-latin-ext.woff2") format("woff2");
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EE3, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
     :root {
       color-scheme: dark;
-      --glass: rgba(10, 24, 16, 0.55);
-      --ink: #ffffff;
-      --muted: rgba(255, 255, 255, 0.72);
-      --faint: rgba(255, 255, 255, 0.5);
-      --rule: rgba(255, 255, 255, 0.16);
-      --track: rgba(255, 255, 255, 0.2);
-      --accent: #ffffff;
-      --heat-0: rgba(255, 255, 255, 0.1);
-      --heat-1: rgba(255, 255, 255, 0.3);
-      --heat-2: rgba(255, 255, 255, 0.52);
-      --heat-3: rgba(255, 255, 255, 0.76);
-      --heat-4: #ffffff;
-      --radius: clamp(24px, 7.2vw, 44px);
+      --glass: rgba(13, 17, 20, 0.6);
+      --surface: rgba(32, 38, 45, 0.72);
+      --ink: #f5f7fa;
+      --muted: rgba(245, 247, 250, 0.72);
+      --faint: rgba(245, 247, 250, 0.5);
+      --rule: rgba(245, 247, 250, 0.14);
+      --track: rgba(245, 247, 250, 0.16);
+      --accent: #45e06a;
+      --a-from: #45e06a;
+      --a-to: #58a6ff;
+      --heat-0: rgba(245, 247, 250, 0.09);
+      --heat-1: rgba(69, 224, 106, 0.24);
+      --heat-2: rgba(78, 205, 140, 0.48);
+      --heat-3: rgba(84, 182, 212, 0.74);
+      --heat-4: #58a6ff;
+      /* Keep in sync with apply_widget_region in src-tauri/src/lib.rs. */
+      --radius: clamp(28px, 9vw, 52px);
       --grade-size: clamp(44px, 19vw, 132px);
       --pad: clamp(10px, 4.6vw, 32px);
       --gap: clamp(6px, 3vh, 20px);
-      --font: "SF Pro Display", "SF Pro Text", -apple-system, "Segoe UI Variable", "Segoe UI", sans-serif;
+      --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
     }
     :root[data-appearance="clear"] {
       --glass: rgba(14, 16, 18, 0.42);
-      --accent: #ffffff;
-      --heat-1: rgba(255, 255, 255, 0.28);
-      --heat-2: rgba(255, 255, 255, 0.5);
-      --heat-3: rgba(255, 255, 255, 0.74);
     }
-    :root[data-appearance="color"] {
-      --glass: rgba(6, 22, 12, 0.55);
-      --accent: #45e06a;
-      --heat-1: rgba(69, 224, 106, 0.3);
-      --heat-2: rgba(69, 224, 106, 0.52);
-      --heat-3: rgba(69, 224, 106, 0.76);
-      --heat-4: #45e06a;
+    :root[data-accent="peach"] {
+      --a-from: #ff8fab; --a-to: #ff8a5c; --accent: #ff8fab;
+      --heat-1: rgba(255, 143, 171, 0.24); --heat-2: rgba(255, 150, 135, 0.48);
+      --heat-3: rgba(255, 144, 105, 0.74); --heat-4: #ff8a5c;
+    }
+    :root[data-accent="grape"] {
+      --a-from: #a78bfa; --a-to: #58a6ff; --accent: #a78bfa;
+      --heat-1: rgba(167, 139, 250, 0.24); --heat-2: rgba(131, 165, 253, 0.48);
+      --heat-3: rgba(100, 170, 255, 0.74); --heat-4: #58a6ff;
+    }
+    :root[data-accent="sunset"] {
+      --a-from: #ffd166; --a-to: #ff6b9d; --accent: #ffd166;
+      --heat-1: rgba(255, 209, 102, 0.24); --heat-2: rgba(255, 171, 113, 0.48);
+      --heat-3: rgba(255, 124, 128, 0.74); --heat-4: #ff6b9d;
+    }
+    :root[data-accent="lagoon"] {
+      --a-from: #5eead4; --a-to: #2ea043; --accent: #5eead4;
+      --heat-1: rgba(94, 234, 212, 0.22); --heat-2: rgba(77, 214, 166, 0.46);
+      --heat-3: rgba(58, 188, 121, 0.72); --heat-4: #2ea043;
+    }
+    :root[data-accent="mono"] {
+      --a-from: #ffffff; --a-to: #9fb0c3; --accent: #ffffff;
+      --heat-1: rgba(255, 255, 255, 0.24); --heat-2: rgba(235, 240, 246, 0.46);
+      --heat-3: rgba(205, 216, 228, 0.72); --heat-4: #e6edf3;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: transparent; }
@@ -226,7 +259,21 @@
     }
     .menu i.clear { background: rgba(90, 100, 110, 0.6); }
     .menu i.tinted { background: rgba(18, 86, 50, 0.9); }
-    .menu i.color { background: #45e06a; }
+    .accent-row { display: flex; gap: 5px; padding: 4px 8px 8px; align-items: center; }
+    .menu .accent-sw {
+      width: 19px; height: 19px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25), 0 1px 4px rgba(0, 0, 0, 0.35);
+      transition: transform 0.12s ease;
+    }
+    .menu .accent-sw:hover { transform: scale(1.12); background-color: transparent; }
+    .menu .accent-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px #0b0d10, 0 0 0 4px #fff; }
+    .menu .accent-custom {
+      width: 19px; height: 19px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; flex: none;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+      overflow: hidden; position: relative;
+    }
+    .menu .accent-custom:hover { background-color: transparent; }
+    .accent-custom input { position: absolute; inset: -6px; opacity: 0; cursor: pointer; }
     .form {
       position: absolute;
       left: 18px;
@@ -274,32 +321,61 @@
       margin: 0;
       font-size: var(--grade-size);
       line-height: 0.84;
-      font-weight: 600;
-      letter-spacing: -0.055em;
+      font-weight: 800;
+      letter-spacing: -0.045em;
+      font-optical-sizing: auto;
+      background: linear-gradient(118deg, var(--a-from), var(--a-to));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
     }
     .score-block { padding-bottom: 4px; }
-    .score { font-size: clamp(22px, 4.7vw, 36px); font-weight: 500; letter-spacing: -0.03em; }
+    .score { font-size: clamp(22px, 4.7vw, 36px); font-weight: 600; letter-spacing: -0.03em; }
     .score-block small { display: block; margin-top: 3px; color: var(--muted); font-size: clamp(10px, 2.1vw, 15px); font-weight: 400; }
     .bar {
       width: clamp(96px, 31vw, 200px);
-      height: 4px;
+      height: 5px;
       margin-top: 9px;
-      border-radius: 2px;
+      border-radius: 999px;
       background: var(--track);
       overflow: hidden;
     }
-    .bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--accent); transition: width 0.4s ease; }
+    .bar i {
+      display: block; height: 100%; width: 0; border-radius: 999px;
+      background: linear-gradient(90deg, var(--a-from), var(--a-to));
+      box-shadow: 0 0 8px var(--heat-3);
+      transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+    }
     .metrics {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      padding: clamp(6px, 1.9vh, 18px) 0;
-      border-top: 1px solid var(--rule);
-      border-bottom: 1px solid var(--rule);
+      gap: clamp(6px, 1.8vw, 12px);
     }
-    .metric { min-width: 0; }
-    .metric + .metric { padding-left: clamp(9px, 2.4vw, 18px); border-left: 1px solid var(--rule); }
-    .metric > span { display: block; color: var(--muted); font-size: clamp(9px, 2.1vw, 15px); white-space: nowrap; }
-    .metric strong { display: block; margin-top: 3px; font-size: clamp(20px, 4.5vw, 34px); font-weight: 500; letter-spacing: -0.02em; }
+    .metric {
+      min-width: 0;
+      padding: clamp(8px, 2.4vw, 16px) clamp(9px, 2.6vw, 18px);
+      border-radius: 20px;
+      background: var(--surface);
+      box-shadow: inset 0 0 0 1px var(--rule), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .metric > span {
+      display: flex; align-items: center; gap: 4px;
+      color: var(--muted);
+      font-size: clamp(9px, 2vw, 12px); font-weight: 600;
+      letter-spacing: 0.09em; text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .metric strong { display: block; margin-top: 2px; font-size: clamp(20px, 4.5vw, 34px); font-weight: 700; letter-spacing: -0.025em; }
+    .metric .delta {
+      display: block; margin-top: 1px; max-width: 100%;
+      font-size: clamp(9px, 1.9vw, 12px); font-weight: 600; color: var(--a-from); min-height: 1em;
+      text-transform: none; letter-spacing: 0;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .metric .delta[hidden] { display: none; }
+    .flame { display: inline-grid; place-items: center; color: var(--a-from); flex: none; }
+    .flame[hidden] { display: none; }
+    .flame svg { width: 1.1em; height: 1.1em; }
     .pulse { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow: hidden; }
     .resize-grip {
       position: absolute;
@@ -323,18 +399,33 @@
     .pulse-grid {
       display: grid;
       grid-auto-flow: column;
-      grid-template-rows: repeat(7, minmax(0, 1fr));
-      grid-auto-columns: minmax(0, 1fr);
-      gap: clamp(2px, 0.5vw, 4px);
+      justify-content: center;
+      align-content: center;
       width: 100%;
       flex: 1 1 auto;
       min-height: 0;
     }
-    .pulse-grid i { border-radius: 3px; background: var(--heat-0); }
+    /* Square cells at every size: widget.js sets explicit px tracks from the
+       measured host box, so cells stay perfect squares instead of stretching
+       into rectangles when the card is wide or short. */
+    .pulse-grid i { border-radius: 24%; background: var(--heat-0); }
     .pulse-grid i.l1 { background: var(--heat-1); }
     .pulse-grid i.l2 { background: var(--heat-2); }
     .pulse-grid i.l3 { background: var(--heat-3); }
     .pulse-grid i.l4 { background: var(--heat-4); }
+    .pulse-grid i.is-today {
+      box-shadow: 0 0 0 2px var(--a-to), 0 0 10px var(--heat-3);
+      animation: today-pulse 2.2s ease-in-out infinite;
+    }
+    .pulse-grid.compact { grid-auto-flow: row; }
+    @keyframes today-pulse {
+      0%, 100% { box-shadow: 0 0 0 2px var(--a-to), 0 0 6px var(--heat-3); }
+      50% { box-shadow: 0 0 0 2px var(--a-to), 0 0 14px var(--heat-3); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pulse-grid i.is-today { animation: none; }
+      .bar i { transition: none; }
+    }
     .foot { display: flex; flex-direction: column; gap: 6px; }
     .status { margin: 0; color: var(--faint); font-size: clamp(10px, 2vw, 14px); }
     .status.error { color: #ff8a8a; }
@@ -350,7 +441,7 @@
       width: 0;
       height: 100%;
       border-radius: 1px;
-      background: var(--accent);
+      background: linear-gradient(90deg, var(--a-from), var(--a-to));
     }
     .refresh-track.run i { animation: refresh-walk 60s linear forwards; }
     @keyframes refresh-walk {
@@ -364,8 +455,13 @@
     @media (max-width: 300px) {
       .label-full { display: none; }
       .label-short { display: inline; }
+      .grade { font-size: clamp(32px, 15vw, 46px); }
+      .hero { gap: 8px; }
+      .score { font-size: clamp(17px, 6vw, 24px); }
       .score-block small { display: none; }
-      .bar { margin-top: 7px; }
+      .bar { margin-top: 7px; width: clamp(64px, 30vw, 110px); }
+      .metric { padding: 8px 10px; border-radius: 16px; }
+      .metric .delta { display: none; }
       .pulse-head { margin-bottom: 5px; }
       .menu {
         top: 44px;
@@ -403,14 +499,23 @@
     </header>
 
     <div class="menu" id="widget-menu" hidden>
-      <span class="menu-label">Appearance</span>
+      <span class="menu-label">Finish</span>
       <button type="button" data-appearance="tinted"><i class="tinted"></i>Tinted</button>
       <button type="button" data-appearance="clear"><i class="clear"></i>Clear</button>
-      <button type="button" data-appearance="color"><i class="color"></i>Color</button>
+      <span class="menu-label">Accent</span>
+      <div class="accent-row" role="group" aria-label="Accent gradient">
+        <button type="button" class="accent-sw" data-accent="mint" aria-pressed="true" title="Mint" style="background:linear-gradient(135deg,#45e06a,#58a6ff)"></button>
+        <button type="button" class="accent-sw" data-accent="peach" aria-pressed="false" title="Peach" style="background:linear-gradient(135deg,#ff8fab,#ff8a5c)"></button>
+        <button type="button" class="accent-sw" data-accent="grape" aria-pressed="false" title="Grape" style="background:linear-gradient(135deg,#a78bfa,#58a6ff)"></button>
+        <button type="button" class="accent-sw" data-accent="sunset" aria-pressed="false" title="Sunset" style="background:linear-gradient(135deg,#ffd166,#ff6b9d)"></button>
+        <button type="button" class="accent-sw" data-accent="lagoon" aria-pressed="false" title="Lagoon" style="background:linear-gradient(135deg,#5eead4,#2ea043)"></button>
+        <button type="button" class="accent-sw" data-accent="mono" aria-pressed="false" title="Mono" style="background:linear-gradient(135deg,#ffffff,#9fb0c3)"></button>
+        <button type="button" class="accent-custom" id="accent-custom-btn" title="Custom accent" style="background:conic-gradient(#f66,#fd3,#6f6,#3cf,#96f,#f66)"><input type="color" id="accent-custom" value="#45e06a" aria-label="Custom accent color" /></button>
+      </div>
       <span class="menu-sep"></span>
       <div class="size-control">
         <div class="size-head"><span>Size</span><span id="size-value">380 × 380</span></div>
-        <input class="size-slider" id="size-slider" type="range" min="260" max="720" step="20" value="380" aria-label="Widget size" />
+        <input class="size-slider" id="size-slider" type="range" min="200" max="720" step="20" value="380" aria-label="Widget size" />
         <div class="size-ticks"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </div>
       <span class="menu-sep"></span>
@@ -418,6 +523,8 @@
       <button type="button" id="score-toggle">Weighted score <b class="check" id="score-check">✓</b></button>
       <button type="button" id="refresh-toggle">Refresh indicator <b class="check" id="refresh-check">✓</b></button>
       <button type="button" id="pin-toggle">Always on top <b class="check" id="pin-check">✓</b></button>
+      <button type="button" id="pet-toggle">Sir Commits pet <b class="check" id="pet-check">✓</b></button>
+      <button type="button" id="pet-roam-toggle">Pet roaming <b class="check" id="pet-roam-check">✓</b></button>
     </div>
 
     <form class="form" id="widget-form" hidden>
@@ -435,13 +542,23 @@
     </div>
 
     <div class="metrics">
-      <div class="metric"><span><span class="label-full">Current streak</span><span class="label-short">Streak</span></span><strong id="widget-streak">—</strong></div>
-      <div class="metric"><span>Today</span><strong id="widget-today">—</strong></div>
+      <div class="metric">
+        <span>
+          <span class="flame" id="streak-flame" hidden><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c1 4-3 5.5-3 9a3.2 3.2 0 0 0 6.4 0c0-1-.5-1.8-1-2.6 2 1.2 3.6 3.4 3.6 6A6 6 0 0 1 6 14.4C6 8.6 10.6 6.4 12 2z"/></svg></span>
+          <span class="label-full">Current streak</span><span class="label-short">Streak</span>
+        </span>
+        <strong id="widget-streak">—</strong>
+      </div>
+      <div class="metric">
+        <span>Today</span>
+        <strong id="widget-today">—</strong>
+        <span class="delta" id="widget-delta" hidden></span>
+      </div>
       <div class="metric"><span><span class="label-full">All-time commits</span><span class="label-short">Commits</span></span><strong id="widget-commits">—</strong></div>
     </div>
 
     <section class="pulse" aria-label="Contribution activity over the last 26 weeks">
-      <div class="pulse-head"><span>Last 26 weeks</span><span id="widget-total">—</span></div>
+      <div class="pulse-head"><span id="widget-pulse-title">Last 26 weeks</span><span id="widget-total">—</span></div>
       <div class="pulse-grid" id="widget-pulse"></div>
     </section>
 

@@ -1,4 +1,4 @@
-use crate::{cards, github, toggle_widget_window};
+use crate::{cards, github, toggle_pet_window, toggle_widget_window};
 use chrono::Utc;
 use serde_json::{json, Value};
 use tauri::Manager;
@@ -169,6 +169,213 @@ pub fn close_widget(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("widget") {
         window.hide().map_err(|e| e.to_string())?;
     }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn toggle_pet(app: tauri::AppHandle) -> Result<(), String> {
+    toggle_pet_window(&app).map_err(|e| e.to_string())
+}
+
+/// Called by pet.js once its first frame is painted; showing earlier flashes
+/// WebView2's opaque backing as a box behind the sprite.
+#[tauri::command]
+pub fn reveal_pet(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_window("pet") {
+        window.show().map_err(|e| e.to_string())?;
+        crate::style_pet(&window);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn hide_pet(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_window("pet") {
+        window.hide().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Roaming step: move the pet by a physical-pixel delta, clamped to his
+/// monitor's work area. Returns the new geometry and whether he moved.
+#[tauri::command]
+pub fn move_pet(app: tauri::AppHandle, dx: i32, dy: i32) -> Result<Value, String> {
+    let Some(window) = app.get_window("pet") else {
+        return Ok(json!({ "moved": false, "x": 0, "y": 0, "w": 0, "h": 0 }));
+    };
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let size = window.outer_size().map_err(|e| e.to_string())?;
+    let center = tauri::PhysicalPosition::new(
+        pos.x + size.width as i32 / 2,
+        pos.y + size.height as i32 / 2,
+    );
+    let monitor = app
+        .monitor_from_point(center.x as f64, center.y as f64)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten());
+    let (mut x, mut y) = (pos.x + dx, pos.y + dy);
+    if let Some(monitor) = monitor {
+        let area = monitor.work_area();
+        let min_x = area.position.x;
+        let min_y = area.position.y;
+        let max_x = area.position.x + area.size.width as i32 - size.width as i32;
+        let max_y = area.position.y + area.size.height as i32 - size.height as i32;
+        x = x.clamp(min_x, max_x.max(min_x));
+        y = y.clamp(min_y, max_y.max(min_y));
+    }
+    let moved = x != pos.x || y != pos.y;
+    if moved {
+        window
+            .set_position(tauri::PhysicalPosition::new(x, y))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(json!({
+        "moved": moved,
+        "x": x,
+        "y": y,
+        "w": size.width,
+        "h": size.height,
+    }))
+}
+
+/// Visible windows the pet can walk/climb on, as physical-screen
+/// `[left, right, topY, bottomY]` quadruples, plus the primary work area as
+/// `[x, y, w, h]`. Windows covering most of the screen (desktop, fullscreen
+/// apps) and our own windows are excluded — he walks on tabs, not the sky.
+#[tauri::command]
+#[allow(unused_assignments)]
+pub fn pet_shelves(app: tauri::AppHandle) -> Result<Value, String> {
+    let mut shelves: Vec<(i32, i32, i32, i32)> = Vec::new();
+    #[cfg(windows)]
+    {
+        use windows::core::BOOL;
+        use windows::Win32::Foundation::{HWND, LPARAM};
+        use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            EnumWindows, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
+        };
+
+        struct Ctx {
+            own_pid: u32,
+            screen_w: i32,
+            screen_h: i32,
+            out: Vec<(i32, i32, i32, i32)>,
+        }
+        unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+            let ctx = &mut *(lparam.0 as *mut Ctx);
+            unsafe {
+                if !IsWindowVisible(hwnd).as_bool() || GetWindowThreadProcessId(hwnd, None) == ctx.own_pid {
+                    return BOOL(1);
+                }
+                let mut rect = windows::Win32::Foundation::RECT::default();
+                if GetWindowRect(hwnd, &mut rect).is_err() {
+                    return BOOL(1);
+                }
+                let w = rect.right - rect.left;
+                let h = rect.bottom - rect.top;
+                if w < 140 || h < 36 || w > (ctx.screen_w as f64 * 0.92) as i32 || h > (ctx.screen_h as f64 * 0.92) as i32 {
+                    return BOOL(1);
+                }
+                let mut cloaked: u32 = 0;
+                if DwmGetWindowAttribute(
+                    hwnd,
+                    DWMWA_CLOAKED,
+                    &mut cloaked as *mut u32 as *mut core::ffi::c_void,
+                    std::mem::size_of::<u32>() as u32,
+                )
+                .is_ok()
+                    && cloaked != 0
+                {
+                    return BOOL(1);
+                }
+                ctx.out.push((rect.left, rect.right, rect.top, rect.bottom));
+            }
+            BOOL(1)
+        }
+
+        let (screen_w, screen_h) = app
+            .primary_monitor()
+            .ok()
+            .flatten()
+            .map(|m| (m.size().width as i32, m.size().height as i32))
+            .unwrap_or((1920, 1080));
+        let mut ctx = Ctx {
+            own_pid: std::process::id(),
+            screen_w,
+            screen_h,
+            out: Vec::new(),
+        };
+        let _ = unsafe {
+            EnumWindows(
+                Some(collect),
+                LPARAM(&mut ctx as *mut Ctx as isize),
+            )
+        };
+        shelves = ctx.out;
+    }
+
+    let work = app
+        .primary_monitor()
+        .map_err(|e| e.to_string())?
+        .map(|m| {
+            let wa = m.work_area();
+            (
+                wa.position.x,
+                wa.position.y,
+                wa.size.width as i32,
+                wa.size.height as i32,
+            )
+        })
+        .unwrap_or((0, 0, 1920, 1080));
+    Ok(json!({ "shelves": shelves, "work": work }))
+}
+
+/// Clicking Sir Commits toggles the widget, anchored next to him: above-right
+/// whenever there is room, otherwise clamped inside his monitor's work area.
+#[tauri::command]
+pub fn open_widget_from_pet(app: tauri::AppHandle) -> Result<(), String> {
+    let Some(widget) = app.get_window("widget") else {
+        return Ok(());
+    };
+    if widget.is_visible().unwrap_or(false) {
+        widget.hide().map_err(|e| e.to_string())?;
+        return Ok(());
+    }
+
+    let widget_size = widget.outer_size().unwrap_or_default();
+    let mut x = 0i32;
+    let mut y = 0i32;
+    if let Some(pet) = app.get_window("pet") {
+        if let (Ok(ppos), Ok(psize)) = (pet.outer_position(), pet.outer_size()) {
+            // Right-align with the pet, sit 12px above him.
+            x = ppos.x + psize.width as i32 - widget_size.width as i32;
+            y = ppos.y - widget_size.height as i32 - 12;
+            let anchor = tauri::PhysicalPosition::new(ppos.x, ppos.y);
+            let monitor = app
+                .monitor_from_point(anchor.x as f64, anchor.y as f64)
+                .ok()
+                .flatten()
+                .or_else(|| app.primary_monitor().ok().flatten());
+            if let Some(monitor) = monitor {
+                let mpos = monitor.position();
+                let msize = monitor.size();
+                let margin = 8i32;
+                x = x.clamp(
+                    mpos.x + margin,
+                    (mpos.x + msize.width as i32 - widget_size.width as i32 - margin).max(mpos.x + margin),
+                );
+                y = y.clamp(
+                    mpos.y + margin,
+                    (mpos.y + msize.height as i32 - widget_size.height as i32 - margin).max(mpos.y + margin),
+                );
+            }
+        }
+    }
+    let _ = widget.set_position(tauri::PhysicalPosition::new(x, y));
+    crate::style_widget(&widget);
+    widget.show().map_err(|e| e.to_string())?;
+    widget.set_focus().map_err(|e| e.to_string())?;
     Ok(())
 }
 

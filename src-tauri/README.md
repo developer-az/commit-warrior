@@ -13,6 +13,32 @@ implementation of the GitHub stats API, exposed to the webview as Tauri commands
 - **Scales to widgets** — the command layer is the seam extra surfaces talk to; the cache
   and data model live in Rust, not in the webview.
 
+## Sir Commits (floating pet)
+
+A small transparent always-on-top window (`public/pet.html`) perches above the user's
+tabs/apps, bottom-right by default. Drag him anywhere; click him and the widget opens
+anchored to his position (clamped to his monitor). He reacts to the same stats feed —
+jump on new contributions, wave on level-up or a streak at risk, sleep when ignored —
+and his cape follows the widget's accent gradient. Click-through outside the sprite is
+handled by a 20Hz cursor poll that ignores events over the window margins. The window
+must be revealed only after the webview's first paint (`reveal_pet`), and re-stripped
+after showing, or WebView2/DWM reattaches an opaque backing and caption frame.
+Toggle him from the tray ("Sir Commits") or the widget menu; `CW_PET=off` disables the
+startup reveal.
+
+His primary look is a generated sprite take: animated WebPs in
+`public/pets/sir-commits/` (`idle`, `wave`, `jump`, `sleep`, `carry`, 256px, looping)
+that `pet.js` preloads and swaps by state (`walk` reuses `idle` with a CSS bob and
+flip; `wait` reuses `wave`). A missing clip falls back to `idle`, and if no sprite
+loads at all the hand-drawn SVG underneath remains — which is also the
+`prefers-reduced-motion` presentation. Trade-off: sprite colors are baked in, so the
+cape no longer follows the accent pick and the eyes stop following the cursor.
+Source clips and the key pose live in `assets/pet-source/sir-commits/` (not shipped);
+rebuild with `node scripts/build-pet-sprites.mjs` (ffmpeg chroma-keys the magenta
+backdrop). New clips come from `scripts/gen-pet.mjs` / `gen-pet-actions.mjs` via the
+Higgsfield API using `HF_CREDENTIALS` in a gitignored `.env.local` — credentials are
+build-time only and never ship in the app.
+
 ## Floating widget
 
 A frameless, always-on-top mini window (`public/widget.html`) shows rank, score, current
@@ -31,7 +57,9 @@ holes rather than dark triangles. Three details are load-bearing:
 - `CreateRoundRectRgn` takes the **width and height of the corner ellipse**, not the
   radius. Passing the radius draws a much tighter corner than the CSS card and leaves
   tinted wedges outside it. `apply_widget_region` doubles the value, using the same
-  `clamp(24px, 7.2vw, 44px)` curve as `--radius`.
+  `clamp(28px, 9vw, 52px)` curve as `--radius`, measured from the child webview's
+  bounds (the window's own scale factor disagrees with the webview viewport under
+  mixed DPI, which produced a visible double arc at each corner).
 - Windows reattaches non-client chrome when a window is resized, which shows up as a
   caption strip and opaque corners. `resize_widget` re-clips the region each frame and
   `polish_widget` restores the frameless state once the drag settles.

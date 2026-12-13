@@ -31,6 +31,8 @@ pub(crate) fn strip_caption(window: &tauri::Window) {
                 &policy as *const _ as *const core::ffi::c_void,
                 std::mem::size_of_val(&policy) as u32,
             );
+            // No DWM corner preference here: on this frameless popup it made
+            // DWM draw its own border arc outside the card's CSS curve.
             let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
             let mask = (WS_CAPTION.0
                 | WS_THICKFRAME.0
@@ -59,9 +61,20 @@ pub(crate) fn apply_widget_region(window: &tauri::Window) {
     if let Ok(hwnd) = window.hwnd() {
         let size = window.outer_size().unwrap_or_default();
         let scale = window.scale_factor().unwrap_or(1.0);
-        // Must match --radius in widget.html: clamp(24px, 7.2vw, 44px).
-        let css_width = size.width as f64 / scale;
-        let radius_css = (css_width * 0.072).clamp(24.0, 44.0);
+        // Must match --radius in widget.html: clamp(28px, 9vw, 52px), where the
+        // vw unit is the *child webview's* viewport. Deriving the radius from
+        // the window's outer size instead produced a second, tighter arc at
+        // every corner (window scale ≠ webview scale under mixed DPI).
+        let mut css_width = size.width as f64 / scale;
+        if let Some(webview) = window.app_handle().get_webview("widget-view") {
+            if let Ok(bounds) = webview.bounds() {
+                css_width = match bounds.size {
+                    tauri::Size::Physical(size) => size.width as f64 / scale,
+                    tauri::Size::Logical(size) => size.width,
+                };
+            }
+        }
+        let radius_css = (css_width * 0.09).clamp(28.0, 52.0);
         // CreateRoundRectRgn takes the width/height of the corner ellipse, so
         // the value is twice the radius the CSS card draws. Passing the radius
         // directly left four tinted wedges outside the card's rounded corners.
@@ -93,6 +106,20 @@ pub(crate) fn style_widget(window: &tauri::Window) {
     apply_widget_material(window);
     #[cfg(target_os = "windows")]
     apply_widget_region(window);
+    sync_widget_webview(window);
+}
+
+/// The child webview has explicit bounds and does not follow the window.
+/// Re-pin it to the window's outer size every time the shell is polished so a
+/// resize/focus cycle cannot leave it offset (which reads as square corners
+/// and a caption strip along the top of the card).
+fn sync_widget_webview(window: &tauri::Window) {
+    if let Ok(size) = window.outer_size() {
+        if let Some(webview) = window.app_handle().get_webview("widget-view") {
+            let _ = webview.set_size(size);
+            let _ = webview.set_position(tauri::PhysicalPosition::new(0, 0));
+        }
+    }
 }
 
 fn apply_widget_material(window: &tauri::Window) {
@@ -157,9 +184,49 @@ pub fn toggle_widget_window(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// The pet lives or dies by transparency: force the window background fully
+/// transparent (WebView2 paints an opaque backing otherwise — a visible box
+/// behind the sprite) and keep the frameless popup style, mirroring the widget.
+pub(crate) fn style_pet(window: &tauri::Window) {
+    let _ = window.set_decorations(false);
+    let _ = window.set_shadow(false);
+    let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+    strip_caption(window);
+}
+
+/// Show or hide Sir Commits, the persistent desktop pet.
+pub fn toggle_pet_window(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_window("pet") {
+        if window.is_visible().unwrap_or(false) {
+            window.hide()?;
+        } else {
+            let _ = window.set_ignore_cursor_events(false);
+            window.show()?;
+            // Strip again once visible: FRAMECHANGED only fully drops the
+            // caption frame on a shown window (the widget gets away with
+            // pre-show stripping because it is re-styled on every toggle).
+            style_pet(&window);
+        }
+    }
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .on_window_event(|window, event| {
+            // Windows reattaches non-client chrome on resize/scale changes,
+            // silently dropping our rounded region. Re-polish the widget
+            // shell whenever its bounds change underneath us.
+            if window.label() == "widget"
+                && matches!(
+                    event,
+                    tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+                )
+            {
+                style_widget(window);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::api_json,
             commands::api_svg,
@@ -167,6 +234,12 @@ pub fn run() {
             commands::open_external,
             commands::toggle_widget,
             commands::close_widget,
+            commands::toggle_pet,
+            commands::hide_pet,
+            commands::reveal_pet,
+            commands::move_pet,
+            commands::pet_shelves,
+            commands::open_widget_from_pet,
             commands::check_update,
             commands::install_update,
             commands::fit_widget,
@@ -216,6 +289,133 @@ pub fn run() {
                 tauri::LogicalSize::new(380.0, 380.0),
             )?;
 
+            // Sir Commits, the persistent pet: a small transparent always-on-top
+            // window riding above the user's tabs/apps. Clicking him opens the
+            // widget anchored to his position (see open_widget_from_pet).
+            // Taller than wide: the top strip is reserved for speech bubbles
+            // so they never render on top of the sprite.
+            let pet_w = 128.0;
+            let pet_h = 168.0;
+            let (pet_x, pet_y) = app
+                .primary_monitor()
+                .ok()
+                .flatten()
+                .map(|monitor| {
+                    let scale = monitor.scale_factor();
+                    let w = monitor.size().width as f64 / scale;
+                    let h = monitor.size().height as f64 / scale;
+                    // Bottom-right, floated above the taskbar area.
+                    (w - pet_w - 24.0, h - pet_h - 72.0)
+                })
+                .unwrap_or((24.0, 24.0));
+            let pet = tauri::window::WindowBuilder::new(app, "pet")
+                .title("Sir Commits")
+                .inner_size(pet_w, pet_h)
+                .position(pet_x, pet_y)
+                .resizable(false)
+                .decorations(false)
+                .transparent(true)
+                .shadow(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .visible(false)
+                .build()?;
+
+            style_pet(&pet);
+
+            let _pet_webview = pet.add_child(
+                tauri::webview::WebviewBuilder::new(
+                    "pet-view",
+                    tauri::WebviewUrl::App("pet.html".into()),
+                )
+                .background_color(tauri::window::Color(0, 0, 0, 0)),
+                tauri::LogicalPosition::new(0.0, 0.0),
+                tauri::LogicalSize::new(pet_w, pet_h),
+            )?;
+
+            // Click-through outside the sprite: poll the cursor position and
+            // ignore events over the window's transparent margins (inset
+            // ellipse-ish rect) so clicks fall through to the tabs/apps below.
+            // 20Hz GetCursorPos is negligible next to a WebView.
+            #[cfg(target_os = "windows")]
+            {
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    let mut ignoring = false;
+                    loop {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        // Self-heal the caption frame: something in the
+                        // show/focus path intermittently reattaches WS_CAPTION/
+                        // WS_THICKFRAME to this window. Check the live style
+                        // bits every tick and re-strip the moment they return.
+                        if let Some(window) = handle.get_window("pet") {
+                            if window.is_visible().unwrap_or(false) {
+                                if let Ok(hwnd) = window.hwnd() {
+                                    let style = unsafe {
+                                        windows::Win32::UI::WindowsAndMessaging::GetWindowLongPtrW(
+                                            hwnd,
+                                            windows::Win32::UI::WindowsAndMessaging::GWL_STYLE,
+                                        )
+                                    };
+                                    if style & 0x00C4_0000 != 0 {
+                                        strip_caption(&window);
+                                    }
+                                }
+                            }
+                        }
+                        let Some(window) = handle.get_window("pet") else {
+                            continue;
+                        };
+                        if !window.is_visible().unwrap_or(false) {
+                            continue;
+                        }
+                        let (Ok(pos), Ok(size)) =
+                            (window.outer_position(), window.outer_size())
+                        else {
+                            continue;
+                        };
+                        let mut point = windows::Win32::Foundation::POINT::default();
+                        let ok = unsafe {
+                            windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut point)
+                                .is_ok()
+                        };
+                        if !ok {
+                            continue;
+                        }
+                        let ix = (size.width as f64 * 0.18) as i32;
+                        // Top strip holds the speech bubble: clicks pass
+                        // through there; the sprite body starts lower.
+                        let iy_top = (size.height as f64 * 0.3) as i32;
+                        let iy_bot = (size.height as f64 * 0.1) as i32;
+                        let inside = point.x >= pos.x + ix
+                            && point.x <= pos.x + size.width as i32 - ix
+                            && point.y >= pos.y + iy_top
+                            && point.y <= pos.y + size.height as i32 - iy_bot;
+                        if inside == ignoring {
+                            let _ = window.set_ignore_cursor_events(!inside);
+                            ignoring = !inside;
+                        }
+                    }
+                });
+            }
+
+            // pet.js reveals the window itself after its first painted frame
+            // (see reveal_pet); this fallback covers a webview that never calls.
+            // Showing a transparent window before first paint flashes an
+            // opaque black rect on Windows — the visible box behind the pet.
+            if std::env::var("CW_PET").map(|v| v != "off").unwrap_or(true) {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(1800)).await;
+                    if let Some(window) = handle.get_window("pet") {
+                        if !window.is_visible().unwrap_or(false) {
+                            let _ = window.show();
+                            style_pet(&window);
+                        }
+                    }
+                });
+            }
+
             // Debug: CW_WIDGET_OPEN=1 opens at launch, or a number of
             // milliseconds to mimic opening the widget later from the tray.
             if let Ok(value) = std::env::var("CW_WIDGET_OPEN") {
@@ -231,6 +431,8 @@ pub fn run() {
 
             let widget_item =
                 MenuItem::with_id(app, "toggle-widget", "Toggle widget", true, None::<&str>)?;
+            let pet_item =
+                MenuItem::with_id(app, "toggle-pet", "Sir Commits", true, None::<&str>)?;
             let main_item = MenuItem::with_id(
                 app,
                 "show-main",
@@ -239,7 +441,10 @@ pub fn run() {
                 None::<&str>,
             )?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&widget_item, &main_item, &quit_item])?;
+            let menu = Menu::with_items(
+                app,
+                &[&widget_item, &pet_item, &main_item, &quit_item],
+            )?;
 
             let _tray = TrayIconBuilder::with_id("cw-tray")
                 .tooltip("Commit Warrior")
@@ -249,6 +454,9 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "toggle-widget" => {
                         let _ = toggle_widget_window(app);
+                    }
+                    "toggle-pet" => {
+                        let _ = toggle_pet_window(app);
                     }
                     "show-main" => {
                         if let Some(window) = app.get_webview_window("main") {

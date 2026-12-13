@@ -21,10 +21,13 @@
   ).trim();
 
   const SIZES = {
+    mini: [220, 260],
     compact: [340, 360],
     standard: [380, 380],
     large: [440, 460],
   };
+  const MIN_SIZE = 200;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const dpr = window.devicePixelRatio || 1;
   let widgetSize = (() => {
     const requested = new URLSearchParams(window.location.search).get("size");
@@ -48,7 +51,7 @@
       const raw = localStorage.getItem("cw:dimensions");
       if (!raw) return null;
       const [w, h] = raw.split("x").map(Number);
-      return w >= 260 && h >= 260 ? [w, h] : null;
+      return w >= 200 && h >= 200 ? [w, h] : null;
     } catch {
       return null;
     }
@@ -82,6 +85,24 @@
     return new Intl.NumberFormat("en-US").format(Number(value) || 0);
   }
 
+  function animateValue(el, to, format) {
+    const target = Number(to) || 0;
+    const from = Number(el.dataset.value || 0);
+    el.dataset.value = String(target);
+    if (reducedMotion || from === target) {
+      el.textContent = format(target);
+      return;
+    }
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - start) / 500);
+      const eased = 1 - Math.pow(1 - t, 3);
+      el.textContent = format(from + (target - from) * eased);
+      if (t < 1 && Number(el.dataset.value) === target) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
   function setStatus(message, isError = false) {
     statusLine.textContent = message;
     statusLine.className = `status${isError ? " error" : ""}`;
@@ -102,6 +123,61 @@
     menuButton.setAttribute("aria-expanded", "false");
   }
 
+  const ACCENTS = ["mint", "peach", "grape", "sunset", "lagoon", "mono"];
+  function hexRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function mixHex(a, b, t) {
+    const ca = hexRgb(a), cb = hexRgb(b);
+    return "#" + ca.map((v, i) => Math.round(v + (cb[i] - v) * t).toString(16).padStart(2, "0")).join("");
+  }
+  function rgba(hex, alpha) {
+    const [r, g, b] = hexRgb(hex);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  function setAccent(name, customHex) {
+    const root = document.documentElement;
+    const style = root.style;
+    ["--a-from", "--a-to", "--accent", "--heat-1", "--heat-2", "--heat-3", "--heat-4"]
+      .forEach((prop) => style.removeProperty(prop));
+    if (name === "custom" && customHex) {
+      const to = mixHex(customHex, "#58a6ff", 0.45);
+      root.dataset.accent = "custom";
+      style.setProperty("--a-from", customHex);
+      style.setProperty("--a-to", to);
+      style.setProperty("--accent", customHex);
+      style.setProperty("--heat-1", rgba(customHex, 0.24));
+      style.setProperty("--heat-2", rgba(mixHex(customHex, to, 0.5), 0.48));
+      style.setProperty("--heat-3", rgba(to, 0.74));
+      style.setProperty("--heat-4", to);
+    } else {
+      root.dataset.accent = ACCENTS.includes(name) ? name : "mint";
+    }
+    document.querySelectorAll(".accent-sw").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.accent === root.dataset.accent));
+    });
+    try {
+      localStorage.setItem("cw:accent", root.dataset.accent);
+      if (customHex) localStorage.setItem("cw:accent-custom", customHex);
+    } catch {
+      /* ignore */
+    }
+  }
+  function initialAccent() {
+    const requested = new URLSearchParams(window.location.search).get("accent");
+    const stored = (() => {
+      try { return localStorage.getItem("cw:accent"); } catch { return null; }
+    })();
+    const name = requested || stored || "mint";
+    if (name === "custom") {
+      let hex = "#45e06a";
+      try { hex = localStorage.getItem("cw:accent-custom") || hex; } catch { /* ignore */ }
+      return [name, hex];
+    }
+    return [ACCENTS.includes(name) ? name : "mint", null];
+  }
+
   function dimensions() {
     return customDimensions || SIZES[widgetSize] || SIZES.standard;
   }
@@ -113,7 +189,7 @@
       Math.round(height * dpr)
     ).catch(() => {});
     if (sizeSlider) {
-      sizeSlider.value = String(Math.min(720, Math.max(260, Math.round(width / 20) * 20)));
+      sizeSlider.value = String(Math.min(720, Math.max(MIN_SIZE, Math.round(width / 20) * 20)));
       sizeValue.textContent = `${width} × ${height}`;
     }
     try {
@@ -167,11 +243,14 @@
 
   function initialAppearance() {
     const requested = new URLSearchParams(window.location.search).get("appearance");
-    if (requested && ["tinted", "clear", "color"].includes(requested)) {
+    // "color" was the old flat-green finish; it now maps to the mint accent.
+    if (requested === "color") return "tinted";
+    if (requested && ["tinted", "clear"].includes(requested)) {
       return requested;
     }
     try {
-      return localStorage.getItem("cw:appearance") || "tinted";
+      const saved = localStorage.getItem("cw:appearance") || "tinted";
+      return saved === "color" ? "tinted" : saved;
     } catch {
       return "tinted";
     }
@@ -185,6 +264,37 @@
 
   menu.querySelectorAll("[data-appearance]").forEach((button) => {
     button.addEventListener("click", () => setAppearance(button.dataset.appearance));
+  });
+
+  menu.querySelectorAll(".accent-sw").forEach((button) => {
+    button.addEventListener("click", () => setAccent(button.dataset.accent));
+  });
+  const customInput = document.getElementById("accent-custom");
+  customInput.addEventListener("input", () => setAccent("custom", customInput.value));
+
+  let petOn = (() => {
+    try { return localStorage.getItem("cw:pet") !== "off"; } catch { return true; }
+  })();
+  function applyPetCheck() {
+    document.getElementById("pet-check").hidden = !petOn;
+  }
+  document.getElementById("pet-toggle").addEventListener("click", () => {
+    petOn = !petOn;
+    applyPetCheck();
+    try { localStorage.setItem("cw:pet", petOn ? "on" : "off"); } catch { /* ignore */ }
+    if (window.__CW_BRIDGE__.togglePet) window.__CW_BRIDGE__.togglePet().catch(() => {});
+  });
+
+  let petRoamOn = (() => {
+    try { return localStorage.getItem("cw:pet-roam") !== "off"; } catch { return true; }
+  })();
+  function applyPetRoamCheck() {
+    document.getElementById("pet-roam-check").hidden = !petRoamOn;
+  }
+  document.getElementById("pet-roam-toggle").addEventListener("click", () => {
+    petRoamOn = !petRoamOn;
+    applyPetRoamCheck();
+    try { localStorage.setItem("cw:pet-roam", petRoamOn ? "on" : "off"); } catch { /* ignore */ }
   });
 
   function settleWidgetShell() {
@@ -246,6 +356,7 @@
 
   function renderPulse(days) {
     const host = document.getElementById("widget-pulse");
+    const title = document.getElementById("widget-pulse-title");
     const byDate = new Map();
     for (const day of days || []) {
       if (day && day.date) byDate.set(day.date, day);
@@ -255,28 +366,88 @@
     const today = new Date(
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
     );
-    const end = new Date(today);
-    end.setUTCDate(end.getUTCDate() + (6 - today.getUTCDay()));
-    const start = new Date(end);
-    start.setUTCDate(start.getUTCDate() - (26 * 7 - 1));
+    const todayIso = today.toISOString().slice(0, 10);
+    const compact = window.innerWidth < 300;
+    host.classList.toggle("compact", compact);
+    if (title) title.textContent = compact ? "Last 14 days" : "Last 26 weeks";
+
+    const cellFor = (date) => {
+      const iso = date.toISOString().slice(0, 10);
+      const entry = byDate.get(iso);
+      const count = entry ? Number(entry.count) || 0 : 0;
+      let level = entry ? Number(entry.level) || 0 : 0;
+      if (!level && count > 0) level = count > 9 ? 4 : count > 5 ? 3 : count > 1 ? 2 : 1;
+      const cls = `l${Math.min(4, level)}${iso === todayIso ? " is-today" : ""}`;
+      return `<i class="${cls}" title="${iso}: ${count} contribution${count === 1 ? "" : "s"}"></i>`;
+    };
 
     const cells = [];
-    for (let week = 0; week < 26; week += 1) {
-      for (let day = 0; day < 7; day += 1) {
-        const cursor = new Date(start);
-        cursor.setUTCDate(cursor.getUTCDate() + week * 7 + day);
-        const iso = cursor.toISOString().slice(0, 10);
-        const entry = byDate.get(iso);
-        const count = entry ? Number(entry.count) || 0 : 0;
-        let level = entry ? Number(entry.level) || 0 : 0;
-        if (!level && count > 0) level = count > 9 ? 4 : count > 5 ? 3 : count > 1 ? 2 : 1;
-        cells.push(
-          `<i class="l${Math.min(4, level)}" title="${iso}: ${count} contribution${count === 1 ? "" : "s"}"></i>`
-        );
+    if (compact) {
+      // Mini cards get two weeks of bigger dots instead of an unreadable wall.
+      for (let offset = 13; offset >= 0; offset -= 1) {
+        const cursor = new Date(today);
+        cursor.setUTCDate(cursor.getUTCDate() - offset);
+        cells.push(cellFor(cursor));
+      }
+    } else {
+      const end = new Date(today);
+      end.setUTCDate(end.getUTCDate() + (6 - today.getUTCDay()));
+      const start = new Date(end);
+      start.setUTCDate(start.getUTCDate() - (26 * 7 - 1));
+      for (let week = 0; week < 26; week += 1) {
+        for (let day = 0; day < 7; day += 1) {
+          const cursor = new Date(start);
+          cursor.setUTCDate(cursor.getUTCDate() + week * 7 + day);
+          cells.push(cellFor(cursor));
+        }
       }
     }
     host.innerHTML = cells.join("");
+    requestAnimationFrame(() => layoutPulse());
   }
+
+  // Square cells that fit the card exactly: size tracks from the measured
+  // host box instead of stretching 1fr tracks into rectangles.
+  function layoutPulse() {
+    const host = document.getElementById("widget-pulse");
+    if (!host) return;
+    const compact = host.classList.contains("compact");
+    const cols = compact ? 7 : 26;
+    const rows = compact ? 2 : 7;
+    const w = host.clientWidth;
+    const h = host.clientHeight;
+    if (!w || !h) return;
+    let gap = Math.max(2, Math.floor(Math.min(w / cols, h / rows) / 5));
+    let cell = Math.floor(Math.min((w - (cols - 1) * gap) / cols, (h - (rows - 1) * gap) / rows));
+    if (cell >= 7) {
+      host.style.gridTemplateColumns = `repeat(${cols}, ${cell}px)`;
+      host.style.gridTemplateRows = `repeat(${rows}, ${cell}px)`;
+    } else {
+      // Extreme aspect (very wide + short): true squares would be invisible,
+      // so fill the box with uniform aligned tracks instead.
+      const cw = ((w - (cols - 1) * gap) / cols).toFixed(1);
+      const ch = ((h - (rows - 1) * gap) / rows).toFixed(1);
+      host.style.gridTemplateColumns = `repeat(${cols}, ${cw}px)`;
+      host.style.gridTemplateRows = `repeat(${rows}, ${ch}px)`;
+    }
+    host.style.gap = `${gap}px`;
+  }
+
+  let lastCalendarDays = [];
+  let pulseWasCompact = window.innerWidth < 300;
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const compact = window.innerWidth < 300;
+      if (compact !== pulseWasCompact) {
+        pulseWasCompact = compact;
+        renderPulse(lastCalendarDays);
+      } else {
+        layoutPulse();
+      }
+    }, 60);
+  });
 
   async function refresh() {
     const clean = username.trim().replace(/^@/, "");
@@ -295,20 +466,39 @@
       const score = Number(rank.score) || 0;
 
       document.getElementById("widget-level").textContent = rank.level || "—";
-      document.getElementById("widget-score").textContent =
-        `${score ? score.toFixed(2) : "—"} / 100`;
+      const scoreEl = document.getElementById("widget-score");
+      if (score) {
+        animateValue(scoreEl, score, (v) => `${v.toFixed(2)} / 100`);
+      } else {
+        scoreEl.dataset.value = "0";
+        scoreEl.textContent = "— / 100";
+      }
       document.getElementById("widget-bar").style.width =
         `${Math.max(0, Math.min(100, score))}%`;
-      document.getElementById("widget-streak").textContent =
-        `${formatNumber(streak.currentStreak)}d`;
-      document.getElementById("widget-today").textContent = formatNumber(
-        recent.todayCount
+      animateValue(document.getElementById("widget-streak"), streak.currentStreak, (v) =>
+        `${formatNumber(Math.round(v))}d`
       );
-      document.getElementById("widget-commits").textContent = formatNumber(
-        data.totalCommits
+      document.getElementById("streak-flame").hidden = !(Number(streak.currentStreak) > 0);
+      animateValue(document.getElementById("widget-today"), recent.todayCount, (v) =>
+        formatNumber(Math.round(v))
+      );
+      const deltaEl = document.getElementById("widget-delta");
+      const delta = Number(recent.delta) || 0;
+      if (delta > 0) {
+        deltaEl.textContent = `▲ ${delta} vs yesterday`;
+        deltaEl.hidden = false;
+      } else if (delta < 0) {
+        deltaEl.textContent = `▼ ${Math.abs(delta)} vs yesterday`;
+        deltaEl.hidden = false;
+      } else {
+        deltaEl.hidden = true;
+      }
+      animateValue(document.getElementById("widget-commits"), data.totalCommits, (v) =>
+        formatNumber(Math.round(v))
       );
       document.getElementById("widget-total").textContent =
         `${formatNumber(total)} contributions`;
+      lastCalendarDays = calendar;
       renderPulse(calendar);
 
       username = data.login;
@@ -402,7 +592,7 @@
     customDimensions = [resizeW, resizeH];
     widgetSize = "custom";
     sizeSlider.value = String(
-      Math.min(720, Math.max(260, Math.round(resizeW / 20) * 20))
+      Math.min(720, Math.max(MIN_SIZE, Math.round(resizeW / 20) * 20))
     );
     sizeValue.textContent = `${resizeW} × ${resizeH}`;
     try {
@@ -434,11 +624,11 @@
     if (!resizeStart) return;
     const width = Math.min(
       720,
-      Math.max(260, Math.round((resizeStart.w + event.screenX - resizeStart.x) / 10) * 10)
+      Math.max(MIN_SIZE, Math.round((resizeStart.w + event.screenX - resizeStart.x) / 10) * 10)
     );
     const height = Math.min(
       760,
-      Math.max(260, Math.round((resizeStart.h + event.screenY - resizeStart.y) / 10) * 10)
+      Math.max(MIN_SIZE, Math.round((resizeStart.h + event.screenY - resizeStart.y) / 10) * 10)
     );
     if (width !== resizeW || height !== resizeH) {
       queueResize(width, height);
@@ -453,7 +643,14 @@
   applyIndicator();
   applyPin();
   applyVisibility();
+  applyPetCheck();
+  applyPetRoamCheck();
   setAppearance(initialAppearance());
+  {
+    const [accentName, accentHex] = initialAccent();
+    if (accentHex) customInput.value = accentHex;
+    setAccent(accentName, accentHex);
+  }
 
   if (new URLSearchParams(window.location.search).get("menu") === "1") {
     menu.hidden = false;

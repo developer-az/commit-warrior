@@ -111,6 +111,34 @@
       }
       return invoke("close_widget");
     },
+
+    togglePet() {
+      return isTauri ? invoke("toggle_pet") : Promise.resolve();
+    },
+
+    hidePet() {
+      return isTauri ? invoke("hide_pet") : Promise.resolve();
+    },
+
+    revealPet() {
+      return isTauri ? invoke("reveal_pet") : Promise.resolve();
+    },
+
+    openWidgetFromPet() {
+      return isTauri ? invoke("open_widget_from_pet") : Promise.resolve();
+    },
+
+    movePet(dx, dy) {
+      return isTauri
+        ? invoke("move_pet", { dx, dy })
+        : Promise.resolve({ moved: false, x: 0, y: 0, w: 128, h: 168 });
+    },
+
+    petShelves() {
+      return isTauri
+        ? invoke("pet_shelves")
+        : Promise.resolve({ shelves: [], work: [0, 0, 1280, 720] });
+    },
   };
 
   if (isTauri) {
