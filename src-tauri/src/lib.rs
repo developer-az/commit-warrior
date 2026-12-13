@@ -295,7 +295,7 @@ pub fn run() {
             // Taller than wide: the top strip is reserved for speech bubbles
             // so they never render on top of the sprite.
             let pet_w = 128.0;
-            let pet_h = 168.0;
+            let pet_h = 192.0;
             let (pet_x, pet_y) = app
                 .primary_monitor()
                 .ok()

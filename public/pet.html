@@ -45,8 +45,8 @@
       top: 6px;
       left: 50%;
       transform: translate(-50%, -4px) scale(0.92);
-      max-width: 122px;
-      padding: 5px 9px;
+      max-width: 118px;
+      padding: 4px 8px;
       border-radius: 14px;
       background: rgba(21, 25, 30, 0.88);
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 6px 18px rgba(0, 0, 0, 0.35);
@@ -54,7 +54,7 @@
       color: var(--ink);
       font-size: 10px;
       font-weight: 600;
-      line-height: 1.3;
+      line-height: 1.25;
       letter-spacing: -0.01em;
       text-align: center;
       opacity: 0;
@@ -76,7 +76,7 @@
     .pet-wrap {
       position: absolute;
       left: 0; right: 0; bottom: 0;
-      height: calc(100% - 36px);
+      height: calc(100% - 56px);
       display: flex;
       align-items: flex-end;
       justify-content: center;
@@ -96,7 +96,7 @@
        SVG stays underneath as the fallback when no sprite has loaded. */
     .sprite-box {
       display: none;
-      width: 150px; height: 150px;
+      width: 144px; height: 144px;
       align-items: flex-end;
       justify-content: center;
       transition: transform 0.2s ease;
@@ -109,9 +109,9 @@
        every step fully replaces the frame, so no disposal ghosting like
        animated WebP showed. --fw is the displayed frame width; the sheet
        is 49 frames wide and the keyframe travels exactly 49 frames. */
-    .bob-wrap { width: 150px; height: 150px; }
+    .bob-wrap { width: 144px; height: 144px; }
     .pet-sprite {
-      --fw: 150px;
+      --fw: 144px;
       width: var(--fw); height: var(--fw);
       background-repeat: no-repeat;
       background-size: calc(49 * var(--fw)) 100%;

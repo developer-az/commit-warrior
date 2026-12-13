@@ -236,6 +236,15 @@
   let petPos = null;
   let shelvesCache = { at: 0, data: null };
   let roamingBusy = false;
+  // Smooth movement: the native window only accepts integer physical-pixel
+  // deltas, so accumulate fractional motion at rAF rate and emit whole
+  // pixels as they accrue (the old 4px-per-120ms stepping visibly lurched).
+  const WALK_SPEED = 48; // physical px/s
+  const CLIMB_SPEED = 90; // physical px/s vertical shelf seeking
+  let moveAccX = 0;
+  let moveAccY = 0;
+  let lastRoamAt = performance.now();
+  let lastRoamDir = 0;
   async function getShelves() {
     const now = Date.now();
     if (shelvesCache.data && now - shelvesCache.at < 500) return shelvesCache.data;
@@ -243,15 +252,26 @@
     shelvesCache = { at: now, data };
     return data;
   }
-  async function roamStep() {
+  async function roamStep(rafT) {
+    const stamp = typeof rafT === "number" ? rafT : performance.now();
+    const dt = Math.min(0.1, Math.max(0, (stamp - lastRoamAt) / 1000));
+    lastRoamAt = stamp;
     if (roamingBusy) return;
     roamingBusy = true;
     try {
-      if (!roamingEnabled || sleeping || dragging || press) return;
+      if (!roamingEnabled || sleeping || dragging || press) {
+        moveAccX = 0;
+        moveAccY = 0;
+        return;
+      }
       const now = Date.now();
       if (now >= roaming.until) pickRoamAction(now);
       if (roaming.mode === "walk" && bridge.movePet) {
-        let dy = 0;
+        if (roaming.dir !== lastRoamDir) {
+          moveAccX = 0;
+          lastRoamDir = roaming.dir;
+        }
+        let dyFloat = 0;
         if (petPos && bridge.petShelves) {
           try {
             const data = await getShelves();
@@ -269,22 +289,35 @@
             );
             const floorFeet = data.work ? data.work[1] + data.work[3] : feet;
             const targetTop = climb ? climb[2] : under ? under[2] : null;
-            if (targetTop !== null) dy = Math.max(-6, Math.min(6, targetTop - feet));
-            else if (feet < floorFeet - 2) dy = 6; // nothing below: fall
+            const dyCap = CLIMB_SPEED * dt;
+            if (targetTop !== null) dyFloat = Math.max(-dyCap, Math.min(dyCap, targetTop - feet));
+            else if (feet < floorFeet - 2) dyFloat = dyCap; // nothing below: fall
           } catch {
-            dy = 0;
+            dyFloat = 0;
           }
         }
-        const prevX = petPos ? petPos.x : null;
-        const res = await bridge.movePet(roaming.dir * 4, dy);
-        if (res && typeof res.x === "number") petPos = res;
-        if (prevX !== null && res && res.x === prevX && dy === 0) {
-          roaming.dir *= -1;
-          faceDir();
-          roaming.mode = "idle";
-          roaming.until = Date.now() + 1800;
-          setState("wave", 1100);
+        moveAccX += roaming.dir * WALK_SPEED * dt;
+        moveAccY += dyFloat;
+        const intDx = Math.trunc(moveAccX);
+        const intDy = Math.trunc(moveAccY);
+        if (intDx !== 0 || intDy !== 0) {
+          moveAccX -= intDx;
+          moveAccY -= intDy;
+          const prevX = petPos ? petPos.x : null;
+          const res = await bridge.movePet(intDx, intDy);
+          if (res && typeof res.x === "number") petPos = res;
+          if (prevX !== null && res && res.x === prevX && intDy === 0) {
+            roaming.dir *= -1;
+            moveAccX = 0;
+            faceDir();
+            roaming.mode = "idle";
+            roaming.until = Date.now() + 1800;
+            setState("wave", 1100);
+          }
         }
+      } else {
+        moveAccX = 0;
+        moveAccY = 0;
       }
       if (now >= phraseAt) {
         phraseAt = now + 40000 + Math.random() * 30000;
@@ -296,7 +329,11 @@
       roamingBusy = false;
     }
   }
-  setInterval(roamStep, 120);
+  function roamLoop(t) {
+    roamStep(t);
+    requestAnimationFrame(roamLoop);
+  }
+  requestAnimationFrame(roamLoop);
   faceDir();
 
   // --- Click vs drag, plus eyes that follow the cursor locally ------------
