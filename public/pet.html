@@ -105,13 +105,22 @@
     body.sprite-on .sprite-box { display: flex; }
     body.sprite-on .pet-wrap svg { display: none; }
     body.face-left .sprite-box { transform: scaleX(-1); }
+    /* Sprite sheets (49 frames @12fps in one row) animated with steps():
+       every step fully replaces the frame, so no disposal ghosting like
+       animated WebP showed. --fw is the displayed frame width; the sheet
+       is 49 frames wide and the keyframe travels exactly 49 frames. */
+    .bob-wrap { width: 150px; height: 150px; }
     .pet-sprite {
-      width: 150px; height: 150px;
-      object-fit: contain;
-      -webkit-user-drag: none;
+      --fw: 150px;
+      width: var(--fw); height: var(--fw);
+      background-repeat: no-repeat;
+      background-size: calc(49 * var(--fw)) 100%;
+      background-position: 0 0;
       user-select: none;
     }
-    body[data-state="walk"] .pet-sprite { animation: walk-bob 0.28s ease-in-out infinite alternate; }
+    .pet-sprite.play { animation: sprite-play 4.083s steps(49) infinite; }
+    @keyframes sprite-play { to { background-position-x: calc(-49 * var(--fw)); } }
+    body[data-state="walk"] .bob-wrap { animation: walk-bob 0.28s ease-in-out infinite alternate; }
     .sprite-zzz {
       position: absolute;
       top: 0; right: 10px;
@@ -228,7 +237,9 @@
   <div class="shadow"></div>
   <div class="pet-wrap" id="pet-zone" title="Click to open your stats · drag to move me">
     <div class="sprite-box" aria-hidden="true">
-      <img id="pet-sprite" class="pet-sprite" alt="" draggable="false" />
+      <div class="bob-wrap">
+        <div id="pet-sprite" class="pet-sprite" role="img" aria-label="Sir Commits animated sprite"></div>
+      </div>
     </div>
     <div class="sprite-zzz" aria-hidden="true"><span>z</span><span>z</span><span>z</span></div>
     <svg viewBox="0 0 200 212" aria-label="Sir Commits, your Commit Warrior pet" role="img">

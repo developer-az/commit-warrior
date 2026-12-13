@@ -61,7 +61,7 @@
 
   const body = document.body;
 
-  // Generated sprite take: animated WebPs per state, preloaded up front.
+  // Generated sprite take: sprite sheets per state, preloaded up front.
   // A state whose clip is missing falls back to the idle sprite, and if
   // even idle failed to load the hand-drawn SVG underneath remains.
   const SPRITE_FOR_STATE = {
@@ -90,7 +90,11 @@
     body.classList.add("sprite-on");
     if (name !== spriteName) {
       spriteName = name;
-      sprite.src = `/pets/sir-commits/${name}.webp`;
+      sprite.style.backgroundImage = `url(/pets/sir-commits/${name}-sheet.webp)`;
+      // Restart the steps() animation so each clip starts at frame 0.
+      sprite.classList.remove("play");
+      void sprite.offsetWidth;
+      sprite.classList.add("play");
     }
   }
   for (const name of ["idle", "wave", "jump", "sleep", "carry"]) {
@@ -100,7 +104,7 @@
       if (spriteWanted === name || (name === "idle" && !spriteName)) applySprite(body.dataset.state);
     };
     img.onerror = () => spriteFailed.add(name);
-    img.src = `/pets/sir-commits/${name}.webp`;
+    img.src = `/pets/sir-commits/${name}-sheet.webp`;
   }
 
   let sleeping = false;

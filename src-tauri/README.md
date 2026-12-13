@@ -26,10 +26,12 @@ after showing, or WebView2/DWM reattaches an opaque backing and caption frame.
 Toggle him from the tray ("Sir Commits") or the widget menu; `CW_PET=off` disables the
 startup reveal.
 
-His primary look is a generated sprite take: animated WebPs in
-`public/pets/sir-commits/` (`idle`, `wave`, `jump`, `sleep`, `carry`, 256px, looping)
-that `pet.js` preloads and swaps by state (`walk` reuses `idle` with a CSS bob and
-flip; `wait` reuses `wave`). A missing clip falls back to `idle`, and if no sprite
+His primary look is a generated sprite take: sprite sheets in
+`public/pets/sir-commits/` (`idle`, `wave`, `jump`, `sleep`, `carry` — 49 frames
+@12fps in one 256px row, animated with CSS `steps()`) that `pet.js` preloads and
+swaps by state (`walk` reuses `idle` with a CSS bob and flip; `wait` reuses `wave`).
+Sheets replaced animated WebPs after their disposal flags left ghost frames stacked
+behind the moving sprite. A missing clip falls back to `idle`, and if no sprite
 loads at all the hand-drawn SVG underneath remains — which is also the
 `prefers-reduced-motion` presentation. Trade-off: sprite colors are baked in, so the
 cape no longer follows the accent pick and the eyes stop following the cursor.
