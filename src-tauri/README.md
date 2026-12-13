@@ -24,7 +24,8 @@ handled by a 20Hz cursor poll that ignores events over the window margins. The w
 must be revealed only after the webview's first paint (`reveal_pet`), and re-stripped
 after showing, or WebView2/DWM reattaches an opaque backing and caption frame.
 Toggle him from the tray ("Sir Commits") or the widget menu; `CW_PET=off` disables the
-startup reveal.
+startup reveal. `CW_PET_TEST=1` instead runs a showcase loop — every state, speech
+phrases, roaming, and the real widget opening beside him — for eyeballing behavior.
 
 His primary look is a generated sprite take: sprite sheets in
 `public/pets/sir-commits/` (`idle`, `wave`, `jump`, `sleep`, `carry` — 49 frames

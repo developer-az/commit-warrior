@@ -323,12 +323,20 @@ pub fn run() {
 
             style_pet(&pet);
 
+            let mut pet_webview = tauri::webview::WebviewBuilder::new(
+                "pet-view",
+                tauri::WebviewUrl::App("pet.html".into()),
+            )
+            .background_color(tauri::window::Color(0, 0, 0, 0));
+            // CW_PET_TEST=1: showcase mode — pet.js cycles every state, says
+            // phrases, and opens the real widget beside him on a loop so the
+            // movement/animation/bubble behavior can be eyeballed live.
+            if std::env::var("CW_PET_TEST").map(|v| v == "1").unwrap_or(false) {
+                pet_webview =
+                    pet_webview.initialization_script("window.__CW_PET_TEST__ = true;");
+            }
             let _pet_webview = pet.add_child(
-                tauri::webview::WebviewBuilder::new(
-                    "pet-view",
-                    tauri::WebviewUrl::App("pet.html".into()),
-                )
-                .background_color(tauri::window::Color(0, 0, 0, 0)),
+                pet_webview,
                 tauri::LogicalPosition::new(0.0, 0.0),
                 tauri::LogicalSize::new(pet_w, pet_h),
             )?;

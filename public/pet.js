@@ -2,6 +2,10 @@
   const zone = document.getElementById("pet-zone");
   const bubble = document.getElementById("pet-bubble");
   const sprite = document.getElementById("pet-sprite");
+  // Showcase/test mode (CW_PET_TEST=1): cycles every state on a loop.
+  const TEST_MODE =
+    window.__CW_PET_TEST__ === true ||
+    new URLSearchParams(location.search).get("test") === "1";
   const bridge = window.__CW_BRIDGE__;
 
   // Accent gradients are shared with the widget: cape follows the same pick.
@@ -158,6 +162,7 @@
   // Ignore-based sleep: drifting off when unattended; attention wakes him.
   let idleTimer = null;
   function armSleepTimer() {
+    if (TEST_MODE) return; // showcase drives sleep explicitly
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       if (!dragging) {
@@ -265,7 +270,7 @@
         return;
       }
       const now = Date.now();
-      if (now >= roaming.until) pickRoamAction(now);
+      if (now >= roaming.until && !TEST_MODE) pickRoamAction(now);
       if (roaming.mode === "walk" && bridge.movePet) {
         if (roaming.dir !== lastRoamDir) {
           moveAccX = 0;
@@ -415,6 +420,23 @@
   }
   let prev = null;
   async function refresh() {
+    if (TEST_MODE) {
+      // Keep prev fresh but let the showcase cycle drive states/bubbles.
+      const testName = username().replace(/^@/, "");
+      if (testName) {
+        try {
+          const data = await bridge.getJson(testName);
+          prev = {
+            today: Number(data.recent?.todayCount) || 0,
+            level: data.rank?.level || "",
+            streakDays: Number(data.streak?.currentStreak) || 0,
+          };
+        } catch {
+          /* ignore */
+        }
+      }
+      return;
+    }
     const name = username().replace(/^@/, "");
     if (!name) {
       setState("wait", 2500);
@@ -458,10 +480,59 @@
 
   if (username()) {
     refresh();
-  } else {
+  } else if (!TEST_MODE) {
     setTimeout(() => say("Click me to open your stats", 4500), 900);
   }
   setInterval(refresh, 60 * 1000);
+
+  // --- Showcase/test mode: loop every state + bubble + the real widget ---
+  if (TEST_MODE) {
+    const cycle = [
+      () => {
+        setState("wave", 4500);
+        say("Your 24 day streak is one commit away", 4200);
+      },
+      () => {
+        setState("jump", 3900);
+        say("+6 today — nice!", 3000);
+      },
+      () => {
+        setState("idle");
+        say("click me — the widget opens!", 3800);
+        if (bridge.openWidgetFromPet) bridge.openWidgetFromPet().catch(() => {});
+        setTimeout(() => {
+          if (bridge.closeWidget) bridge.closeWidget().catch(() => {});
+        }, 6000);
+      },
+      () => {
+        roaming.dir = -1;
+        faceDir();
+        roaming.mode = "walk";
+        roaming.until = Date.now() + 7000;
+        setState("walk");
+        say("off to patrol the desktop", 3500);
+      },
+      () => {
+        roaming.mode = "idle";
+        setState("sleep");
+      },
+      () => {
+        setState("carry", 4500);
+        say("being carried!", 3000);
+      },
+      () => {
+        setState("wait", 4200);
+        say("click me to set your @name", 3800);
+      },
+    ];
+    let cycleIndex = 0;
+    const runCycle = () => {
+      cycle[cycleIndex % cycle.length]();
+      cycleIndex += 1;
+    };
+    runCycle();
+    setInterval(runCycle, 4500);
+  }
 
   // Reveal only after layout + first paint are committed, so WebView2 never
   // flashes its opaque backing window behind the sprite. Also give the idle

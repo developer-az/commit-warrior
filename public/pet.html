@@ -40,20 +40,23 @@
     .stop-to { stop-color: var(--a-to); }
     /* Bubble lives in its own reserved strip at the top of the window, so it
        never sits on top of the pet — the sprite anchors to the bottom. */
+    /* Cute sticker speech bubble, matched to the sprite art: cream fill,
+       soft plum-brown outline, chunky offset shadow, warm plum text with a
+       tiny gold sparkle (his star badge, in miniature). */
     .bubble {
       position: absolute;
       top: 6px;
       left: 50%;
       transform: translate(-50%, -4px) scale(0.92);
       max-width: 118px;
-      padding: 4px 8px;
-      border-radius: 14px;
-      background: rgba(21, 25, 30, 0.88);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 6px 18px rgba(0, 0, 0, 0.35);
-      backdrop-filter: blur(12px) saturate(160%);
-      color: var(--ink);
+      padding: 6px 10px;
+      border-radius: 16px;
+      background: #fffaf0;
+      border: 2px solid rgba(96, 64, 82, 0.5);
+      box-shadow: 0 3px 0 rgba(96, 64, 82, 0.18), 0 10px 22px rgba(0, 0, 0, 0.2);
+      color: #57404f;
       font-size: 10px;
-      font-weight: 600;
+      font-weight: 700;
       line-height: 1.25;
       letter-spacing: -0.01em;
       text-align: center;
@@ -62,15 +65,23 @@
       transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
       z-index: 3;
     }
+    .bubble::before {
+      content: "✦";
+      color: #e8a93d;
+      font-size: 9px;
+      margin-right: 4px;
+    }
     .bubble::after {
       content: "";
       position: absolute;
       left: 50%;
-      bottom: -4px;
-      width: 9px; height: 9px;
+      bottom: -7px;
+      width: 10px; height: 10px;
       transform: translateX(-50%) rotate(45deg);
-      background: rgba(21, 25, 30, 0.88);
-      box-shadow: 1px 1px 0 rgba(255, 255, 255, 0.1);
+      background: #fffaf0;
+      border-right: 2px solid rgba(96, 64, 82, 0.5);
+      border-bottom: 2px solid rgba(96, 64, 82, 0.5);
+      border-radius: 0 0 3px 0;
     }
     .bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
     .pet-wrap {
