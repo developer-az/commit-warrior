@@ -150,6 +150,7 @@
   let bubbleTimer = null;
   function say(text, ms = 3200) {
     bubble.textContent = text;
+    bubble.classList.toggle("long", text.length > 30);
     bubble.classList.add("show");
     clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => bubble.classList.remove("show"), ms);
