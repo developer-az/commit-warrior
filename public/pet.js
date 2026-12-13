@@ -150,7 +150,7 @@
   let bubbleTimer = null;
   function say(text, ms = 3200) {
     bubble.textContent = text;
-    bubble.classList.toggle("long", text.length > 30);
+    bubble.classList.toggle("long", text.length > 22);
     bubble.classList.add("show");
     clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => bubble.classList.remove("show"), ms);
@@ -498,12 +498,9 @@
         say("+6 today — nice!", 3000);
       },
       () => {
-        setState("idle");
-        say("click me — the widget opens!", 3800);
-        if (bridge.openWidgetFromPet) bridge.openWidgetFromPet().catch(() => {});
-        setTimeout(() => {
-          if (bridge.closeWidget) bridge.closeWidget().catch(() => {});
-        }, 6000);
+        // No auto-open: clicking him is the user's gesture, in test mode too.
+        setState("jump", 1200);
+        say("click me — I'll open the widget!", 3800);
       },
       () => {
         roaming.dir = -1;

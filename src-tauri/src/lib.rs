@@ -295,7 +295,7 @@ pub fn run() {
             // Taller than wide: the top strip is reserved for speech bubbles
             // so they never render on top of the sprite.
             let pet_w = 128.0;
-            let pet_h = 192.0;
+            let pet_h = 204.0;
             let (pet_x, pet_y) = app
                 .primary_monitor()
                 .ok()
@@ -328,9 +328,9 @@ pub fn run() {
                 tauri::WebviewUrl::App("pet.html".into()),
             )
             .background_color(tauri::window::Color(0, 0, 0, 0));
-            // CW_PET_TEST=1: showcase mode — pet.js cycles every state, says
-            // phrases, and opens the real widget beside him on a loop so the
-            // movement/animation/bubble behavior can be eyeballed live.
+            // CW_PET_TEST=1: showcase mode — pet.js cycles every state and
+            // phrase on a loop so movement/animation/bubble behavior can be
+            // eyeballed live (never auto-opens anything).
             if std::env::var("CW_PET_TEST").map(|v| v == "1").unwrap_or(false) {
                 pet_webview =
                     pet_webview.initialization_script("window.__CW_PET_TEST__ = true;");
