@@ -241,7 +241,7 @@
   }
 
   function applyIndicator() {
-    document.getElementById("refresh-track").hidden = !refreshIndicator;
+    document.querySelector(".shell").classList.toggle("ring-off", !refreshIndicator);
     document.getElementById("refresh-check").hidden = !refreshIndicator;
     try {
       localStorage.setItem("cw:indicator", refreshIndicator ? "on" : "off");
@@ -252,10 +252,10 @@
 
   function restartIndicator() {
     if (!refreshIndicator) return;
-    const track = document.getElementById("refresh-track");
-    track.classList.remove("run");
-    void track.offsetWidth;
-    track.classList.add("run");
+    const shell = document.querySelector(".shell");
+    shell.classList.remove("run");
+    void shell.offsetWidth;
+    shell.classList.add("run");
   }
 
   function initialAppearance() {
@@ -352,6 +352,7 @@
   document.getElementById("refresh-toggle").addEventListener("click", () => {
     refreshIndicator = !refreshIndicator;
     applyIndicator();
+    if (refreshIndicator) restartIndicator();
   });
 
   document.getElementById("pin-toggle").addEventListener("click", () => {
@@ -375,11 +376,44 @@
     closeMenu();
   });
 
+  let lastCalendarDays = [];
+  let pulseShape = { cols: 26, rows: 7 };
+
+  function cellForShape(w, h, cols, rows) {
+    const gap = Math.max(2, Math.min(4, Math.floor(Math.min(w / cols, h / rows) / 5)));
+    const cell = Math.floor(
+      Math.min((w - (cols - 1) * gap) / cols, (h - (rows - 1) * gap) / rows)
+    );
+    return { gap, cell };
+  }
+
+  // Shrink weeks until cells stay readable squares; only then drop rows.
+  function chooseShape(w, h) {
+    if (!w || !h) return { cols: 26, rows: 7, gap: 3, cell: 0 };
+    let cols = 26;
+    let rows = 7;
+    let { gap, cell } = cellForShape(w, h, cols, rows);
+    while (cell < 8 && cols > 7) {
+      cols -= 1;
+      ({ gap, cell } = cellForShape(w, h, cols, rows));
+    }
+    if (cell < 8) {
+      rows = 2;
+      ({ gap, cell } = cellForShape(w, h, cols, rows));
+    }
+    if (cell < 6) {
+      rows = 1;
+      ({ gap, cell } = cellForShape(w, h, cols, rows));
+    }
+    return { cols, rows, gap, cell };
+  }
+
   function renderPulse(days) {
     const host = document.getElementById("widget-pulse");
     const title = document.getElementById("widget-pulse-title");
+    lastCalendarDays = days || lastCalendarDays;
     const byDate = new Map();
-    for (const day of days || []) {
+    for (const day of lastCalendarDays || []) {
       if (day && day.date) byDate.set(day.date, day);
     }
 
@@ -388,9 +422,17 @@
       Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
     );
     const todayIso = today.toISOString().slice(0, 10);
-    const compact = window.innerWidth < 300;
-    host.classList.toggle("compact", compact);
-    if (title) title.textContent = compact ? "Last 14 days" : "Last 26 weeks";
+    const w = host.clientWidth || window.innerWidth;
+    const h = host.clientHeight || window.innerHeight;
+    const shape = chooseShape(w, h);
+    pulseShape = { cols: shape.cols, rows: shape.rows };
+    host.classList.toggle("compact", shape.rows !== 7);
+    if (title) {
+      title.textContent =
+        shape.cols === 26 && shape.rows === 7
+          ? "Last 26 weeks"
+          : `Last ${shape.cols * shape.rows} days`;
+    }
 
     const cellFor = (date) => {
       const iso = date.toISOString().slice(0, 10);
@@ -403,72 +445,53 @@
     };
 
     const cells = [];
-    if (compact) {
-      // Mini cards get two weeks of bigger dots instead of an unreadable wall.
-      for (let offset = 13; offset >= 0; offset -= 1) {
-        const cursor = new Date(today);
-        cursor.setUTCDate(cursor.getUTCDate() - offset);
-        cells.push(cellFor(cursor));
-      }
-    } else {
-      const end = new Date(today);
-      end.setUTCDate(end.getUTCDate() + (6 - today.getUTCDay()));
-      const start = new Date(end);
-      start.setUTCDate(start.getUTCDate() - (26 * 7 - 1));
-      for (let week = 0; week < 26; week += 1) {
-        for (let day = 0; day < 7; day += 1) {
-          const cursor = new Date(start);
-          cursor.setUTCDate(cursor.getUTCDate() + week * 7 + day);
-          cells.push(cellFor(cursor));
-        }
-      }
+    const totalDays = shape.cols * shape.rows;
+    for (let offset = totalDays - 1; offset >= 0; offset -= 1) {
+      const cursor = new Date(today);
+      cursor.setUTCDate(cursor.getUTCDate() - offset);
+      cells.push(cellFor(cursor));
     }
     host.innerHTML = cells.join("");
     requestAnimationFrame(() => layoutPulse());
   }
 
-  // Square cells that fit the card exactly: size tracks from the measured
-  // host box instead of stretching 1fr tracks into rectangles.
+  // Square cells only: explicit px tracks from the measured host box.
   function layoutPulse() {
     const host = document.getElementById("widget-pulse");
     if (!host) return;
-    const compact = host.classList.contains("compact");
-    const cols = compact ? 7 : 26;
-    const rows = compact ? 2 : 7;
     const w = host.clientWidth;
     const h = host.clientHeight;
     if (!w || !h) return;
-    let gap = Math.max(2, Math.floor(Math.min(w / cols, h / rows) / 5));
-    let cell = Math.floor(Math.min((w - (cols - 1) * gap) / cols, (h - (rows - 1) * gap) / rows));
-    if (cell >= 7) {
-      host.style.gridTemplateColumns = `repeat(${cols}, ${cell}px)`;
-      host.style.gridTemplateRows = `repeat(${rows}, ${cell}px)`;
-    } else {
-      // Extreme aspect (very wide + short): true squares would be invisible,
-      // so fill the box with uniform aligned tracks instead.
-      const cw = ((w - (cols - 1) * gap) / cols).toFixed(1);
-      const ch = ((h - (rows - 1) * gap) / rows).toFixed(1);
-      host.style.gridTemplateColumns = `repeat(${cols}, ${cw}px)`;
-      host.style.gridTemplateRows = `repeat(${rows}, ${ch}px)`;
-    }
+    const { cols, rows } = pulseShape;
+    const { gap, cell } = cellForShape(w, h, cols, rows);
+    const size = Math.max(1, cell);
+    host.style.gridTemplateColumns = `repeat(${cols}, ${size}px)`;
+    host.style.gridTemplateRows = `repeat(${rows}, ${size}px)`;
     host.style.gap = `${gap}px`;
   }
 
-  let lastCalendarDays = [];
-  let pulseWasCompact = window.innerWidth < 300;
-  let resizeTimer = null;
-  window.addEventListener("resize", () => {
-    clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => {
-      const compact = window.innerWidth < 300;
-      if (compact !== pulseWasCompact) {
-        pulseWasCompact = compact;
+  let pulseQueued = false;
+  function queuePulseRelayout() {
+    if (pulseQueued) return;
+    pulseQueued = true;
+    requestAnimationFrame(() => {
+      pulseQueued = false;
+      const host = document.getElementById("widget-pulse");
+      if (!host || !host.clientWidth || !host.clientHeight) return;
+      const shape = chooseShape(host.clientWidth, host.clientHeight);
+      if (shape.cols !== pulseShape.cols || shape.rows !== pulseShape.rows) {
         renderPulse(lastCalendarDays);
       } else {
         layoutPulse();
       }
-    }, 60);
-  });
+    });
+  }
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(queuePulseRelayout).observe(
+      document.getElementById("widget-pulse")
+    );
+  }
 
   async function refresh() {
     const clean = username.trim().replace(/^@/, "");
@@ -529,9 +552,12 @@
       } catch {
         /* ignore */
       }
-      setStatus(
-        `Updated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
-      );
+      const updated = `Updated ${new Date().toLocaleTimeString([], {
+        hour: "numeric",
+        minute: "2-digit",
+      })}`;
+      setStatus(updated);
+      statusLine.title = updated;
       restartIndicator();
     } catch (err) {
       const message =

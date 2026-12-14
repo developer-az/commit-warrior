@@ -47,6 +47,11 @@
       --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
       --ease-pop: cubic-bezier(0.34, 1.4, 0.64, 1);
     }
+    @property --cw-p {
+      syntax: "<percentage>";
+      initial-value: 0%;
+      inherits: false;
+    }
     :root[data-appearance="clear"] {
       --glass: rgba(14, 16, 18, 0.42);
     }
@@ -102,6 +107,28 @@
       overflow: hidden;
       transition: background-color 0.35s ease;
       isolation: isolate;
+      container-type: size;
+    }
+    /* Refresh ring on the card border: masked conic sweep, above the grain. */
+    .shell::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      border-radius: inherit;
+      padding: 2px;
+      pointer-events: none;
+      background: conic-gradient(from 0deg, var(--a-from), var(--a-to) var(--cw-p, 0%), transparent 0);
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      mask-composite: exclude;
+    }
+    .shell.ring-off::before { display: none; }
+    .shell.run::before { animation: cw-ring 60s linear forwards; }
+    @keyframes cw-ring {
+      from { --cw-p: 0%; }
+      to { --cw-p: 100%; }
     }
     /* A material has grain. Without it a flat tint reads as a painted panel. */
     .shell::after {
@@ -438,12 +465,19 @@
     }
     .metric > span {
       display: flex; align-items: center; gap: 4px;
+      min-width: 0;
+      overflow: hidden;
       color: var(--muted);
-      font-size: clamp(9px, 2vw, 12px); font-weight: 600;
-      letter-spacing: 0.09em; text-transform: uppercase;
+      font-size: clamp(8px, 2vw, 12px); font-weight: 600;
+      letter-spacing: 0.04em; text-transform: uppercase;
       white-space: nowrap;
     }
-    .metric strong { display: block; margin-top: 2px; font-size: clamp(20px, 4.5vw, 34px); font-weight: 700; letter-spacing: -0.025em; }
+    .metric > span > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .metric strong {
+      display: block; margin-top: 2px; min-width: 0;
+      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-size: clamp(20px, 4.5vw, 34px); font-weight: 700; letter-spacing: -0.025em;
+    }
     .metric .delta {
       display: block; margin-top: 1px; max-width: 100%;
       font-size: clamp(9px, 1.9vw, 12px); font-weight: 600; color: var(--a-from); min-height: 1em;
@@ -501,6 +535,7 @@
       50% { box-shadow: 0 0 0 2px var(--a-to), 0 0 14px var(--heat-3); }
     }
     @media (prefers-reduced-motion: reduce) {
+      .shell.run::before { animation: none; }
       .pulse-grid i.is-today { animation: none; }
       .bar i { transition: none; }
       .menu, .form { animation: none; }
@@ -510,39 +545,37 @@
     .foot { display: flex; flex-direction: column; gap: 6px; }
     .status { margin: 0; color: var(--faint); font-size: clamp(10px, 2vw, 14px); }
     .status.error { color: #ff8a8a; }
-    .refresh-track {
-      height: 2px;
-      border-radius: 1px;
-      background: var(--rule);
-      overflow: hidden;
-    }
-    .refresh-track[hidden] { display: none; }
-    .refresh-track i {
-      display: block;
-      width: 0;
-      height: 100%;
-      border-radius: 1px;
-      background: linear-gradient(90deg, var(--a-from), var(--a-to));
-    }
-    .refresh-track.run i { animation: refresh-walk 60s linear forwards; }
-    @keyframes refresh-walk {
-      from { width: 0; }
-      to { width: 100%; }
-    }
-
     .label-short { display: none; }
 
+    /* Compact band (330px content-box ≈ 360px shell): labels only fit tighter here. */
+    @container (max-width: 330px) {
+      .metric > span { font-size: clamp(7.5px, 2.2vw, 8px); letter-spacing: 0.02em; }
+      .flame { display: none; }
+    }
+
     /* Small cards drop the copy that only pays for itself at full size. */
-    @media (max-width: 300px) {
+    @container (max-width: 300px) {
       .label-full { display: none; }
       .label-short { display: inline; }
-      .grade { font-size: clamp(32px, 15vw, 46px); }
+      .user { font-size: clamp(11px, 6cqw, 15px); }
+      .grade { font-size: clamp(32px, 15vw, 46px); font-size: clamp(34px, 16cqw, 120px); }
       .hero { gap: 8px; }
-      .score { font-size: clamp(17px, 6vw, 24px); }
+      .score { font-size: clamp(17px, 6vw, 24px); font-size: clamp(16px, 8cqw, 20px); }
       .score-block small { display: none; }
       .bar { margin-top: 7px; width: clamp(64px, 30vw, 110px); }
       .metric { padding: 8px 10px; border-radius: 16px; }
+      .metric > span {
+        font-size: clamp(8px, 3.4cqw, 12px);
+        letter-spacing: 0.02em;
+        min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      }
+      .metric strong {
+        font-size: clamp(17px, 8.5cqw, 34px);
+        min-width: 0; overflow: hidden; text-overflow: ellipsis;
+      }
       .metric .delta { display: none; }
+      .flame { display: none; }
+      .status:not(.error) { display: none; }
       .pulse-head { margin-bottom: 5px; }
       .menu {
         top: calc(var(--pad) + 26px + 8px);
@@ -647,7 +680,6 @@
 
     <div class="foot">
       <p class="status" id="widget-status">Click @username to load a profile.</p>
-      <div class="refresh-track" id="refresh-track" hidden><i id="refresh-bar"></i></div>
     </div>
 
     <button type="button" class="resize-grip" id="resize-grip" aria-label="Resize widget" title="Drag to resize">
