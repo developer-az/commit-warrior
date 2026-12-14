@@ -47,23 +47,27 @@
       position: absolute;
       top: 4px;
       left: 50%;
-      transform: translate(-50%, -4px) scale(0.92);
-      max-width: 118px;
-      padding: 6px 10px;
-      border-radius: 16px;
+      transform: translate(-50%, -4px) scale(0.85);
+      max-width: 128px;
+      padding: 7px 11px;
+      border-radius: 20px 20px 20px 8px;
       background: #fffaf0;
-      border: 2px solid rgba(96, 64, 82, 0.5);
-      box-shadow: 0 3px 0 rgba(96, 64, 82, 0.18), 0 10px 22px rgba(0, 0, 0, 0.2);
-      color: #57404f;
-      font-size: 10px;
+      border: 2.5px solid #503848;
+      box-shadow: 3px 3px 0 rgba(80, 56, 72, 0.35), 0 10px 22px rgba(0, 0, 0, 0.2);
+      color: #503848;
+      font-size: 10.5px;
       font-weight: 700;
-      line-height: 1.25;
+      line-height: 1.3;
       letter-spacing: -0.01em;
       text-align: center;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: opacity 0.18s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
       z-index: 3;
+    }
+    body.face-left .bubble {
+      left: 42%;
+      border-radius: 20px 20px 8px 20px;
     }
     .bubble::before {
       content: "✦";
@@ -82,19 +86,20 @@
       content: "";
       position: absolute;
       left: 50%;
-      bottom: -7px;
-      width: 10px; height: 10px;
+      bottom: -8px;
+      width: 12px; height: 12px;
       transform: translateX(-50%) rotate(45deg);
       background: #fffaf0;
-      border-right: 2px solid rgba(96, 64, 82, 0.5);
-      border-bottom: 2px solid rgba(96, 64, 82, 0.5);
-      border-radius: 0 0 3px 0;
+      border-right: 2.5px solid #503848;
+      border-bottom: 2.5px solid #503848;
+      border-radius: 0 0 4px 0;
     }
+    body.face-left .bubble::after { left: 64%; }
     .bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
     .pet-wrap {
       position: absolute;
       left: 0; right: 0; bottom: 0;
-      height: calc(100% - 64px);
+      height: calc(100% - 88px);
       display: flex;
       align-items: flex-end;
       justify-content: center;
@@ -123,11 +128,11 @@
     body.sprite-on .sprite-box { display: flex; }
     body.sprite-on .pet-wrap svg { display: none; }
     body.face-left .sprite-box { transform: scaleX(-1); }
-    /* Sprite sheets (49 frames @12fps in one row) animated with steps():
-       every step fully replaces the frame, so no disposal ghosting like
-       animated WebP showed. --fw is the displayed frame width; the sheet
-       is 49 frames wide and the keyframe travels exactly 49 frames. */
-    .bob-wrap { width: 144px; height: 144px; }
+    /* Sprite sheets (49 frames @12fps in one row) are played by pet.js via
+       the Web Animations API (steps() easing on background-position-x), so
+       individual states can play different segments of a sheet. --fw is the
+       displayed frame width; every sheet is 49 frames wide. */
+    .bob-wrap { width: 144px; height: 144px; transform-origin: 50% 100%; }
     .pet-sprite {
       --fw: 144px;
       width: var(--fw); height: var(--fw);
@@ -136,9 +141,12 @@
       background-position: 0 0;
       user-select: none;
     }
-    .pet-sprite.play { animation: sprite-play 4.083s steps(49) infinite; }
-    @keyframes sprite-play { to { background-position-x: calc(-49 * var(--fw)); } }
     body[data-state="walk"] .bob-wrap { animation: walk-bob 0.28s ease-in-out infinite alternate; }
+    body[data-state="walk"] .shadow { animation: walk-shadow 0.28s ease-in-out infinite alternate; }
+    /* faceDir() adds this on an actual flip; later + equal specificity to the
+       walk rule above so the squash wins for its 140ms even mid-walk. */
+    body .bob-wrap.turning { animation: turn-squash 0.14s ease-out; }
+    body[data-state="sleep"] .bob-wrap { animation: sleep-breathe 4s ease-in-out infinite; }
     .sprite-zzz {
       position: absolute;
       top: 0; right: 10px;
@@ -225,8 +233,21 @@
       to { transform: rotate(5deg) scale(0.97); }
     }
     @keyframes walk-bob {
-      from { transform: translateY(0) rotate(-1.2deg); }
-      to { transform: translateY(-3px) rotate(1.2deg); }
+      from { transform: translateY(0) rotate(-2deg) scale(1, 1); }
+      to { transform: translateY(-4px) rotate(2deg) scale(1, 0.97); }
+    }
+    @keyframes walk-shadow {
+      from { transform: translateX(-50%) scaleX(0.92); }
+      to { transform: translateX(-50%) scaleX(1); }
+    }
+    @keyframes turn-squash {
+      0% { transform: scale(1, 1); }
+      40% { transform: scale(1.08, 0.88); }
+      100% { transform: scale(1, 1); }
+    }
+    @keyframes sleep-breathe {
+      0%, 100% { transform: scale(1, 1); }
+      50% { transform: scale(1, 0.99); }
     }
     @keyframes step {
       from { transform: translateY(2px); }
@@ -242,6 +263,8 @@
       body.sprite-on .sprite-box { display: none; }
       body.sprite-on .pet-wrap svg { display: block; }
       .body, .tail, .zzz text { animation: none; }
+      body[data-state="walk"] .bob-wrap, body[data-state="walk"] .shadow,
+      body[data-state="sleep"] .bob-wrap { animation: none; }
       body[data-state="wave"] .arm-wave, body[data-state="wait"] .arm-wave,
       body[data-state="jump"] .body, body[data-state="carry"] .body,
       body[data-state="walk"] .body, body[data-state="walk"] .foot-l,

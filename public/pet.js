@@ -81,6 +81,39 @@
   const spriteFailed = new Set();
   let spriteName = null;
   let spriteWanted = "idle";
+  // Clip player: WAAPI steps() over background-position-x (144px per frame).
+  // Segment ends are exclusive, like the old CSS 0 -> -49*144px travel.
+  const FRAME_PX = 144;
+  let spriteAnims = [];
+  let spritePlanKey = null;
+  function cancelSpriteAnims() {
+    for (const anim of spriteAnims) {
+      try { anim.cancel(); } catch { /* ignore */ }
+    }
+    spriteAnims = [];
+  }
+  function animateSegment(from, to, durMs, steps, opts = {}) {
+    if (!sprite || typeof sprite.animate !== "function") return null;
+    try {
+      const anim = sprite.animate(
+        [
+          { backgroundPositionX: `-${from * FRAME_PX}px` },
+          { backgroundPositionX: `-${to * FRAME_PX}px` },
+        ],
+        {
+          duration: durMs,
+          easing: `steps(${steps})`,
+          iterations: opts.iterations !== undefined ? opts.iterations : Infinity,
+          direction: opts.alternate ? "alternate" : "normal",
+          fill: opts.fill || "none",
+        }
+      );
+      spriteAnims.push(anim);
+      return anim;
+    } catch {
+      return null;
+    }
+  }
   function applySprite(state) {
     const preferred = SPRITE_FOR_STATE[state] || "idle";
     spriteWanted = preferred;
@@ -89,16 +122,41 @@
     if (!name || !sprite) {
       body.classList.remove("sprite-on");
       spriteName = null;
+      spritePlanKey = null;
+      cancelSpriteAnims();
       return;
     }
     body.classList.add("sprite-on");
+    const isSleepPlan = state === "sleep" && name === "sleep";
+    // Walk plays the calmest contiguous idle segment (frames 16-31, paw low
+    // and horizontal there) instead of the full waving loop.
+    const isWalkPlan = state === "walk" && name === "idle";
+    const segment = isSleepPlan ? "sleep" : isWalkPlan ? "16-32" : "0-49";
+    const planKey = `${name}|${state}|${segment}`;
     if (name !== spriteName) {
       spriteName = name;
       sprite.style.backgroundImage = `url(/pets/sir-commits/${name}-sheet.webp)`;
-      // Restart the steps() animation so each clip starts at frame 0.
-      sprite.classList.remove("play");
-      void sprite.offsetWidth;
-      sprite.classList.add("play");
+    }
+    // Same plan reapplied (e.g. a repeated setState) must not restart it;
+    // idle -> walk differs by segment, so it still switches.
+    if (planKey === spritePlanKey && spriteAnims.length) return;
+    spritePlanKey = planKey;
+    cancelSpriteAnims();
+    if (isSleepPlan) {
+      // Intro once (awake -> eyes closing), then ping-pong the droopy tail
+      // of the sheet; never snap back to frame 0.
+      const intro = animateSegment(0, 16, 1333, 16, { iterations: 1, fill: "forwards" });
+      if (intro) {
+        intro.onfinish = () => {
+          if (spritePlanKey !== planKey || body.dataset.state !== "sleep") return;
+          cancelSpriteAnims();
+          animateSegment(16, 49, 2750, 33, { alternate: true });
+        };
+      }
+    } else if (isWalkPlan) {
+      animateSegment(16, 32, 560, 16);
+    } else {
+      animateSegment(0, 49, 4083, 49);
     }
   }
   for (const name of ["idle", "wave", "jump", "sleep", "carry"]) {
@@ -112,6 +170,9 @@
   }
 
   let sleeping = false;
+  // He wants to sleep but is still settling onto a shelf/floor (see roamStep);
+  // only fallAsleep() promotes this to the held sleeping state.
+  let wantSleep = false;
   let roamingEnabled = true;
   try {
     roamingEnabled = localStorage.getItem("cw:pet-roam") !== "off";
@@ -127,6 +188,9 @@
   }
   let stateRequest = 0;
   function setState(state, revertAfterMs) {
+    // Sleep is held: nothing may change his state until wake() clears
+    // `sleeping` (callers that wake do so before their setState calls).
+    if (sleeping && state !== "sleep") return;
     const stamp = ++stateRequest;
     body.dataset.state = state;
     applySprite(state);
@@ -138,19 +202,33 @@
     if (revertAfterMs) {
       setTimeout(() => {
         if (stamp === stateRequest && body.dataset.state === state) {
-          body.dataset.state = baseState();
+          // Through setState (not a bare dataset write) so the WAAPI clip
+          // plan follows the reverted state instead of looping the old clip.
+          setState(baseState());
         }
       }, revertAfterMs);
     }
   }
+  let faceInitialized = false;
+  let turnTimer = null;
   function faceDir() {
-    body.classList.toggle("face-left", roaming.dir < 0);
+    const left = roaming.dir < 0;
+    const flipped = faceInitialized && body.classList.contains("face-left") !== left;
+    body.classList.toggle("face-left", left);
+    faceInitialized = true;
+    if (!flipped || !sprite || !sprite.parentElement) return;
+    const wrap = sprite.parentElement; // .bob-wrap
+    wrap.classList.remove("turning");
+    void wrap.offsetWidth; // restart the squash if flips come fast
+    wrap.classList.add("turning");
+    clearTimeout(turnTimer);
+    turnTimer = setTimeout(() => wrap.classList.remove("turning"), 140);
   }
 
   let bubbleTimer = null;
   function say(text, ms = 3200) {
     bubble.textContent = text;
-    bubble.classList.toggle("long", text.length > 22);
+    bubble.classList.toggle("long", text.length > 34);
     bubble.classList.add("show");
     clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => bubble.classList.remove("show"), ms);
@@ -167,18 +245,29 @@
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => {
       if (!dragging) {
-        sleeping = true;
         roaming.mode = "idle";
-        setState("sleep");
+        wantSleep = true;
+        hush();
       }
     }, 75000);
   }
   function wake() {
     const wasSleeping = sleeping;
+    const wasWantSleep = wantSleep;
     sleeping = false;
+    wantSleep = false;
     if (body.dataset.state === "sleep") setState("idle");
-    if (wasSleeping) roaming.until = Date.now() + 3000;
+    if (wasSleeping || wasWantSleep) roaming.until = Date.now() + 3000;
     armSleepTimer();
+  }
+  function fallAsleep() {
+    wantSleep = false;
+    sleeping = true;
+    roaming.mode = "idle";
+    moveAccX = 0;
+    moveAccY = 0;
+    hush();
+    setState("sleep");
   }
   armSleepTimer();
 
@@ -193,7 +282,7 @@
 
   // --- Roaming: patrol the bottom of the screen, rest, nap ----------------
   const PHRASES = [
-    "off to patrol the desktop",
+    "off to patrol!",
     "tiny paws, big goals",
     "I believe in your streak",
     "one more quest?",
@@ -225,15 +314,11 @@
       roaming.until = now + 2500 + Math.random() * 3500;
       if (!sleeping) setState("idle");
     } else {
+      // Nap: settle where he stands, then sleep until woken — no auto-wake.
       roaming.mode = "idle";
       roaming.until = now + 9000;
-      sleeping = true;
-      setState("sleep");
-      setTimeout(() => {
-        sleeping = false;
-        if (body.dataset.state === "sleep") setState("idle");
-        roaming.until = 0;
-      }, 9000);
+      wantSleep = true;
+      hush();
     }
   }
   // Window-top shelves: he walks along the top edge of whatever window his
@@ -265,7 +350,58 @@
     if (roamingBusy) return;
     roamingBusy = true;
     try {
+      // Settling comes before the sleeping early-out: he stays awake (idle)
+      // until his feet reach the shelf top under him, else the work-area
+      // floor, and only then becomes held-sleeping.
+      if (wantSleep && !sleeping && !dragging && !press) {
+        if (body.dataset.state !== "idle") setState("idle");
+        // Browser stub movePet never actually moves the window, so settling
+        // would never converge there; finish immediately instead.
+        if (!bridge || !bridge.movePet || bridge.isTauri === false || !bridge.petShelves) {
+          fallAsleep();
+          return;
+        }
+        if (!petPos) {
+          const res = await bridge.movePet(0, 0);
+          if (res && typeof res.x === "number") petPos = res;
+          if (!petPos) {
+            fallAsleep();
+            return;
+          }
+        }
+        let data;
+        try {
+          data = await getShelves();
+        } catch {
+          fallAsleep();
+          return;
+        }
+        const feet = petPos.y + petPos.h;
+        const cx = petPos.x + petPos.w / 2;
+        const shelves = (data && data.shelves) || [];
+        const inRange = (s) => cx >= s[0] - petPos.w / 2 && cx <= s[1] + petPos.w / 2;
+        const under = shelves
+          .filter((s) => inRange(s) && s[2] >= feet - 2)
+          .sort((a, b) => a[2] - b[2])[0];
+        const floorFeet = data && data.work ? data.work[1] + data.work[3] : feet;
+        const targetTop = under ? under[2] : floorFeet;
+        if (Math.abs(targetTop - feet) <= 2) {
+          fallAsleep();
+          return;
+        }
+        const dyCap = CLIMB_SPEED * dt;
+        moveAccY += Math.max(-dyCap, Math.min(dyCap, targetTop - feet));
+        const intDy = Math.trunc(moveAccY);
+        if (intDy !== 0) {
+          moveAccY -= intDy;
+          const res = await bridge.movePet(0, intDy);
+          if (res && typeof res.x === "number") petPos = res;
+          if (petPos && Math.abs(targetTop - (petPos.y + petPos.h)) <= 2) fallAsleep();
+        }
+        return;
+      }
       if (!roamingEnabled || sleeping || dragging || press) {
+        if (sleeping) hush();
         moveAccX = 0;
         moveAccY = 0;
         return;
@@ -327,7 +463,9 @@
       }
       if (now >= phraseAt) {
         phraseAt = now + 40000 + Math.random() * 30000;
-        if (roaming.mode !== "walk" || Math.random() < 0.4) {
+        if (sleeping) {
+          hush();
+        } else if (roaming.mode !== "walk" || Math.random() < 0.4) {
           say(PHRASES[Math.floor(Math.random() * PHRASES.length)], 2800);
         }
       }
@@ -381,6 +519,13 @@
     document.documentElement.style.setProperty("--look-x", "0px");
     document.documentElement.style.setProperty("--look-y", "0px");
   });
+  function releaseCapture(event) {
+    try {
+      if (event && event.pointerId !== undefined && zone.hasPointerCapture(event.pointerId)) {
+        zone.releasePointerCapture(event.pointerId);
+      }
+    } catch { /* ignore */ }
+  }
   function endPress(event) {
     if (!press) return;
     const quick = Date.now() - press.t < 450;
@@ -394,6 +539,7 @@
       wake();
       setState("jump", 600);
       hush();
+      releaseCapture(event);
       if (bridge && bridge.openWidgetFromPet) bridge.openWidgetFromPet().catch(() => {});
     }
     armSleepTimer();
@@ -404,9 +550,11 @@
     event.preventDefault();
     wake();
     setState("wave", 900);
+    releaseCapture(event);
     if (bridge && bridge.openWidgetFromPet) bridge.openWidgetFromPet().catch(() => {});
   });
   zone.addEventListener("pointerenter", () => {
+    if (sleeping) return; // held sleep: hovering must not wake or wave him
     wake();
     if (body.dataset.state === "idle" || body.dataset.state === "walk") setState("wave", 1200);
   });
@@ -440,6 +588,7 @@
     }
     const name = username().replace(/^@/, "");
     if (!name) {
+      if (sleeping) return; // stay silent while he sleeps
       setState("wait", 2500);
       say("Click me to set your @name", 4000);
       return;
@@ -453,8 +602,16 @@
       const streakDays = Number(streak.currentStreak) || 0;
       const level = rank.level || "";
       const first = !prev;
+      const levelUp = Boolean(level && prev && level !== prev.level);
 
-      if (level && prev && level !== prev.level) {
+      // While sleeping: track the numbers silently, except a rank level-up,
+      // which wakes him first so the guard lets the celebration through.
+      if (sleeping && !levelUp) {
+        prev = { today, level, streakDays };
+        return;
+      }
+      if (levelUp) {
+        wake(); // also clears wantSleep if he was still settling into a nap
         setState("jump", 700);
         say(`Level ${level}!`, 3600);
       } else if (!first && today > prev.today) {
@@ -474,8 +631,9 @@
       }
       prev = { today, level, streakDays };
     } catch {
+      if (sleeping) return;
       setState("wait", 2000);
-      say("Couldn't load just now — I'll keep trying", 3600);
+      say("Couldn't load — I'll retry", 3600);
     }
   }
 
@@ -500,7 +658,7 @@
       () => {
         // No auto-open: clicking him is the user's gesture, in test mode too.
         setState("jump", 1200);
-        say("click me — I'll open the widget!", 3800);
+        say("click me for stats!", 3800);
       },
       () => {
         roaming.dir = -1;
@@ -508,10 +666,11 @@
         roaming.mode = "walk";
         roaming.until = Date.now() + 7000;
         setState("walk");
-        say("off to patrol the desktop", 3500);
+        say("off to patrol!", 3500);
       },
       () => {
         roaming.mode = "idle";
+        sleeping = true; // before setState: the held-sleep guard requires it
         setState("sleep");
       },
       () => {
@@ -523,9 +682,17 @@
         say("click me to set your @name", 3800);
       },
     ];
+    const SLEEP_STEP = 4;
     let cycleIndex = 0;
     const runCycle = () => {
-      cycle[cycleIndex % cycle.length]();
+      const idx = cycleIndex % cycle.length;
+      // Every non-sleep step clears held sleep first, or the setState guard
+      // would block the showcase from leaving the sleep pose.
+      if (idx !== SLEEP_STEP) {
+        sleeping = false;
+        wantSleep = false;
+      }
+      cycle[idx]();
       cycleIndex += 1;
     };
     runCycle();
