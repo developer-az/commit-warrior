@@ -1,6 +1,9 @@
 (() => {
   const zone = document.getElementById("pet-zone");
   const bubble = document.getElementById("pet-bubble");
+  // The anchor (not the text box) is what shows/hides, so the tail animates
+  // with the bubble and the text can be replaced without touching it.
+  const bubbleAnchor = document.getElementById("pet-bubble-anchor");
   const sprite = document.getElementById("pet-sprite");
   // Showcase/test mode (CW_PET_TEST=1): cycles every state on a loop.
   const TEST_MODE =
@@ -229,13 +232,13 @@
   function say(text, ms = 3200) {
     bubble.textContent = text;
     bubble.classList.toggle("long", text.length > 34);
-    bubble.classList.add("show");
+    bubbleAnchor.classList.add("show");
     clearTimeout(bubbleTimer);
-    bubbleTimer = setTimeout(() => bubble.classList.remove("show"), ms);
+    bubbleTimer = setTimeout(() => bubbleAnchor.classList.remove("show"), ms);
   }
   function hush() {
     clearTimeout(bubbleTimer);
-    bubble.classList.remove("show");
+    bubbleAnchor.classList.remove("show");
   }
 
   // Ignore-based sleep: drifting off when unattended; attention wakes him.

@@ -43,17 +43,29 @@
     /* Cute sticker speech bubble, matched to the sprite art: cream fill,
        soft plum-brown outline, chunky offset shadow, warm plum text with a
        tiny gold sparkle (his star badge, in miniature). */
-    .bubble {
+    /* The anchor carries the pop-in animation and holds the tail, so the
+       bubble text can be replaced freely without touching the tail. */
+    .bubble-anchor {
       position: absolute;
       top: 4px;
       left: 50%;
-      transform: translate(-50%, -4px) scale(0.85);
-      /* Fixed width, not max-width: with left:50% the shrink-to-fit box was
+      /* Fixed width, not max-width: with left:50% a shrink-to-fit box was
          capped at half the window, which forced long phrases onto 3-4 lines.
-         152px in a 160px window fits every line in two rows. */
+         152px in a 160px window fits every phrase in two rows. */
       width: 152px;
+      transform: translateX(-50%) translateY(-4px) scale(0.85);
+      transform-origin: 50% 100%;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+      z-index: 3;
+    }
+    .bubble-anchor.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+    .bubble {
+      position: relative;
+      width: 100%;
       padding: 7px 11px;
-      border-radius: 20px 20px 20px 8px;
+      border-radius: 20px;
       background: #fffaf0;
       border: 2.5px solid #503848;
       box-shadow: 3px 3px 0 rgba(80, 56, 72, 0.35), 0 10px 22px rgba(0, 0, 0, 0.2);
@@ -63,14 +75,28 @@
       line-height: 1.3;
       letter-spacing: -0.01em;
       text-align: center;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
-      z-index: 3;
     }
-    /* Keep the bubble centered (a 42% shift clipped it against the window
-       edge); only the tail and the tight corner follow his facing side. */
-    body.face-left .bubble { border-radius: 20px 20px 8px 20px; }
+    /* Tail: an SVG whose outline is stroked, so the two slanted edges join the
+       bubble border cleanly. (The old rotated square cut a notch through the
+       border and left a stray cream wedge inside the bubble.) Its base sits on
+       the border band and covers it, leaving a gap that the tail fills. */
+    .bubble-tail {
+      position: absolute;
+      left: 58px;
+      bottom: -11.5px;
+      width: 26px;
+      height: 14px;
+      overflow: visible;
+    }
+    .bubble-tail .tail-fill { fill: #fffaf0; }
+    .bubble-tail .tail-line {
+      fill: none;
+      stroke: #503848;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    body.face-left .bubble-tail { left: auto; right: 58px; transform: scaleX(-1); }
     .bubble::before {
       content: "✦";
       color: #e8a93d;
@@ -84,20 +110,7 @@
       line-height: 1.25;
       padding: 6px 9px;
     }
-    .bubble::after {
-      content: "";
-      position: absolute;
-      left: 50%;
-      bottom: -8px;
-      width: 12px; height: 12px;
-      transform: translateX(-50%) rotate(45deg);
-      background: #fffaf0;
-      border-right: 2.5px solid #503848;
-      border-bottom: 2.5px solid #503848;
-      border-radius: 0 0 4px 0;
-    }
-    body.face-left .bubble::after { left: 38%; border-radius: 0 0 0 4px; border-right: 0; border-left: 2.5px solid #503848; }
-    .bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
     .pet-wrap {
       position: absolute;
       left: 0; right: 0; bottom: 0;
@@ -271,12 +284,18 @@
       body[data-state="jump"] .body, body[data-state="carry"] .body,
       body[data-state="walk"] .body, body[data-state="walk"] .foot-l,
       body[data-state="walk"] .foot-r { animation: none; }
-      .bubble, .pet-wrap svg, .face { transition: none; }
+      .bubble-anchor, .pet-wrap svg, .face { transition: none; }
     }
   </style>
 </head>
 <body data-state="idle">
-  <div class="bubble" id="pet-bubble" role="status"></div>
+  <div class="bubble-anchor" id="pet-bubble-anchor">
+    <div class="bubble" id="pet-bubble" role="status"></div>
+    <svg class="bubble-tail" viewBox="0 0 26 14" aria-hidden="true" focusable="false">
+      <path class="tail-fill" d="M1.4 -2.5 L24.6 -2.5 L24.6 0 L14.2 11.6 Q13 13.3 11.8 11.6 L1.4 0 Z" />
+      <path class="tail-line" d="M1.4 0 L11.8 11.6 Q13 13.3 14.2 11.6 L24.6 0" />
+    </svg>
+  </div>
   <div class="shadow"></div>
   <div class="pet-wrap" id="pet-zone" title="Click to open your stats · drag to move me">
     <div class="sprite-box" aria-hidden="true">
