@@ -48,7 +48,10 @@
       top: 4px;
       left: 50%;
       transform: translate(-50%, -4px) scale(0.85);
-      max-width: 128px;
+      /* Fixed width, not max-width: with left:50% the shrink-to-fit box was
+         capped at half the window, which forced long phrases onto 3-4 lines.
+         152px in a 160px window fits every line in two rows. */
+      width: 152px;
       padding: 7px 11px;
       border-radius: 20px 20px 20px 8px;
       background: #fffaf0;
@@ -65,22 +68,21 @@
       transition: opacity 0.18s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
       z-index: 3;
     }
-    body.face-left .bubble {
-      left: 42%;
-      border-radius: 20px 20px 8px 20px;
-    }
+    /* Keep the bubble centered (a 42% shift clipped it against the window
+       edge); only the tail and the tight corner follow his facing side. */
+    body.face-left .bubble { border-radius: 20px 20px 8px 20px; }
     .bubble::before {
       content: "✦";
       color: #e8a93d;
       font-size: 9px;
       margin-right: 4px;
     }
-    /* Long messages step down a size so even 3 lines stay inside the
-       reserved strip and clear of his plume. */
+    /* Long messages step down a size; the fixed 152px width keeps even the
+       longest phrase at two lines. */
     .bubble.long {
-      font-size: 9px;
-      line-height: 1.2;
-      padding: 5px 8px;
+      font-size: 9.5px;
+      line-height: 1.25;
+      padding: 6px 9px;
     }
     .bubble::after {
       content: "";
@@ -94,7 +96,7 @@
       border-bottom: 2.5px solid #503848;
       border-radius: 0 0 4px 0;
     }
-    body.face-left .bubble::after { left: 64%; }
+    body.face-left .bubble::after { left: 38%; border-radius: 0 0 0 4px; border-right: 0; border-left: 2.5px solid #503848; }
     .bubble.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
     .pet-wrap {
       position: absolute;
