@@ -131,7 +131,7 @@
     movePet(dx, dy) {
       return isTauri
         ? invoke("move_pet", { dx, dy })
-        : Promise.resolve({ moved: false, x: 0, y: 0, w: 128, h: 168 });
+        : Promise.resolve({ moved: false, x: 0, y: 0, w: 160, h: 228 });
     },
 
     petShelves() {

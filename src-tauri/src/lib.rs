@@ -215,6 +215,15 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
+            // Closing the main window hides it to the tray instead of
+            // destroying it, so "Show Commit Warrior" can always bring it
+            // back. (Destroying it left the tray handler with no window.)
+            if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
             // Windows reattaches non-client chrome on resize/scale changes,
             // silently dropping our rounded region. Re-polish the widget
             // shell whenever its bounds change underneath us.
@@ -292,20 +301,24 @@ pub fn run() {
             // Sir Commits, the persistent pet: a small transparent always-on-top
             // window riding above the user's tabs/apps. Clicking him opens the
             // widget anchored to his position (see open_widget_from_pet).
-            // Taller than wide: the top strip is reserved for speech bubbles
-            // so they never render on top of the sprite.
-            let pet_w = 128.0;
-            let pet_h = 204.0;
+            // Taller than wide: the top ~88px strip is reserved for the
+            // cartoon speech bubble so it never renders on top of the
+            // sprite. 160 CSS px wide lets the bubble sit beside/above his
+            // head without covering the plume.
+            let pet_w = 160.0;
+            let pet_h = 228.0;
             let (pet_x, pet_y) = app
                 .primary_monitor()
                 .ok()
                 .flatten()
                 .map(|monitor| {
+                    // Spawn standing on the work-area floor (just above the
+                    // taskbar), bottom-right — never floating mid-air.
+                    let area = monitor.work_area();
                     let scale = monitor.scale_factor();
-                    let w = monitor.size().width as f64 / scale;
-                    let h = monitor.size().height as f64 / scale;
-                    // Bottom-right, floated above the taskbar area.
-                    (w - pet_w - 24.0, h - pet_h - 72.0)
+                    let right = (area.position.x + area.size.width as i32) as f64 / scale;
+                    let bottom = (area.position.y + area.size.height as i32) as f64 / scale;
+                    (right - pet_w - 24.0, bottom - pet_h)
                 })
                 .unwrap_or((24.0, 24.0));
             let pet = tauri::window::WindowBuilder::new(app, "pet")
@@ -390,11 +403,12 @@ pub fn run() {
                         if !ok {
                             continue;
                         }
-                        let ix = (size.width as f64 * 0.18) as i32;
-                        // Top strip holds the speech bubble: clicks pass
-                        // through there; the sprite body starts lower.
-                        let iy_top = (size.height as f64 * 0.3) as i32;
-                        let iy_bot = (size.height as f64 * 0.1) as i32;
+                        let ix = (size.width as f64 * 0.2) as i32;
+                        // Top ~88px (about 0.39 of the 228px window) holds
+                        // the speech bubble: clicks pass through there; the
+                        // sprite body starts lower.
+                        let iy_top = (size.height as f64 * 0.39) as i32;
+                        let iy_bot = (size.height as f64 * 0.04) as i32;
                         let inside = point.x >= pos.x + ix
                             && point.x <= pos.x + size.width as i32 - ix
                             && point.y >= pos.y + iy_top
@@ -467,7 +481,23 @@ pub fn run() {
                         let _ = toggle_pet_window(app);
                     }
                     "show-main" => {
+                        // The main window is hidden (not destroyed) on close,
+                        // so this normally just re-shows it. If it is somehow
+                        // gone, rebuild it from the tauri.conf.json config
+                        // instead of silently doing nothing.
                         if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.unminimize();
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        } else if let Ok(window) = tauri::window::WindowBuilder::new(app, "main")
+                            .title("Commit Warrior")
+                            .inner_size(1280.0, 900.0)
+                            .min_inner_size(360.0, 640.0)
+                            .center()
+                            .resizable(true)
+                            .fullscreen(false)
+                            .build()
+                        {
                             let _ = window.unminimize();
                             let _ = window.show();
                             let _ = window.set_focus();
