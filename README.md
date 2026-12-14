@@ -11,7 +11,7 @@
 ## Demo
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Commit Warrior desktop app: Sir Commits, the widget and its settings" width="570" />
+  <img src="docs/demo.gif" alt="Commit Warrior: the floating widget and its settings, then Sir Commits walking and falling asleep" width="480" />
 </p>
 
 <p align="center">
