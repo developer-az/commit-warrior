@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "commit-warrior"
-version = "2.8.4"
+version = "2.8.5"
 dependencies = [
  "chrono",
  "regex",

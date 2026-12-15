@@ -68,9 +68,12 @@
       const raw = localStorage.getItem("cw:dimensions");
       if (!raw) return null;
       const parts = raw.split("x");
-      if (parts.length !== 2) return null;
-      const [w, h] = parts.map(Number);
-      if (!Number.isFinite(w) || !Number.isFinite(h)) return null;
+      const [w, h] = parts.length === 2 ? parts.map(Number) : [NaN, NaN];
+      if (!Number.isFinite(w) || !Number.isFinite(h)) {
+        // Drop the corrupt value so it does not linger in storage forever.
+        try { localStorage.removeItem("cw:dimensions"); } catch { /* ignore */ }
+        return null;
+      }
       // Clamp into the same range the grip/slider can produce, so a corrupt
       // stored value cannot strand the widget at a glitched startup size.
       const clampDim = (v) => Math.min(760, Math.max(MIN_SIZE, Math.round(v)));
@@ -152,7 +155,7 @@
     // Keep the Finish buttons' selected state in sync (they previously
     // showed no indication of the current finish, unlike every other
     // setting in the menu).
-    document.querySelectorAll("[data-appearance]").forEach((button) => {
+    document.querySelectorAll("button[data-appearance]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.appearance === value));
     });
     try {
