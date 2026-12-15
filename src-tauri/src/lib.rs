@@ -244,6 +244,7 @@ pub fn run() {
             commands::toggle_widget,
             commands::close_widget,
             commands::toggle_pet,
+            commands::show_pet,
             commands::hide_pet,
             commands::reveal_pet,
             commands::move_pet,

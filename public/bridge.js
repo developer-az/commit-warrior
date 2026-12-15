@@ -116,6 +116,10 @@
       return isTauri ? invoke("toggle_pet") : Promise.resolve();
     },
 
+    showPet() {
+      return isTauri ? invoke("show_pet") : Promise.resolve();
+    },
+
     hidePet() {
       return isTauri ? invoke("hide_pet") : Promise.resolve();
     },

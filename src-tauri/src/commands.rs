@@ -166,7 +166,10 @@ pub fn toggle_widget(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn close_widget(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("widget") {
+    // get_window, not get_webview_window: the widget is a plain Window with
+    // a child webview (like the pet), so the webview-window lookup returns
+    // None and the close button silently did nothing while reporting Ok.
+    if let Some(window) = app.get_window("widget") {
         window.hide().map_err(|e| e.to_string())?;
     }
     Ok(())
@@ -192,6 +195,21 @@ pub fn reveal_pet(app: tauri::AppHandle) -> Result<(), String> {
 pub fn hide_pet(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_window("pet") {
         window.hide().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Explicit show (the widget's pet toggle used a blind toggle, which
+/// desynced whenever the pet window's visibility and the stored setting
+/// disagreed — e.g. shown from the tray while the setting said off).
+#[tauri::command]
+pub fn show_pet(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_window("pet") {
+        if !window.is_visible().unwrap_or(false) {
+            let _ = window.set_ignore_cursor_events(false);
+            window.show().map_err(|e| e.to_string())?;
+            crate::style_pet(&window);
+        }
     }
     Ok(())
 }

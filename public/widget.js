@@ -67,12 +67,30 @@
     try {
       const raw = localStorage.getItem("cw:dimensions");
       if (!raw) return null;
-      const [w, h] = raw.split("x").map(Number);
-      return w >= 200 && h >= 200 ? [w, h] : null;
+      const parts = raw.split("x");
+      if (parts.length !== 2) return null;
+      const [w, h] = parts.map(Number);
+      if (!Number.isFinite(w) || !Number.isFinite(h)) return null;
+      // Clamp into the same range the grip/slider can produce, so a corrupt
+      // stored value cannot strand the widget at a glitched startup size.
+      const clampDim = (v) => Math.min(760, Math.max(MIN_SIZE, Math.round(v)));
+      return [clampDim(w), clampDim(h)];
     } catch {
       return null;
     }
   })();
+  // A stored custom size means the size setting IS "custom". Previously the
+  // preset initializer fell back to "standard" (SIZES has no "custom") and
+  // applySize() then overwrote cw:size with "standard" on every launch,
+  // leaving cw:dimensions and cw:size permanently disagreeing. (An explicit
+  // ?size= URL param still sets widgetSize; dimensions() precedence is
+  // unchanged.)
+  if (
+    customDimensions &&
+    !new URLSearchParams(window.location.search).get("size")
+  ) {
+    widgetSize = "custom";
+  }
   let pinned = (() => {
     try {
       return localStorage.getItem("cw:pinned") !== "off";
@@ -131,6 +149,12 @@
 
   function setAppearance(value) {
     document.documentElement.dataset.appearance = value;
+    // Keep the Finish buttons' selected state in sync (they previously
+    // showed no indication of the current finish, unlike every other
+    // setting in the menu).
+    document.querySelectorAll("[data-appearance]").forEach((button) => {
+      button.setAttribute("aria-pressed", String(button.dataset.appearance === value));
+    });
     try {
       localStorage.setItem("cw:appearance", value);
     } catch {
@@ -188,7 +212,13 @@
     const name = requested || stored || "mint";
     if (name === "custom") {
       let hex = "#45e06a";
-      try { hex = localStorage.getItem("cw:accent-custom") || hex; } catch { /* ignore */ }
+      try {
+        const stored = localStorage.getItem("cw:accent-custom") || hex;
+        // Validate: a malformed stored hex makes the color math produce
+        // NaN channels and leaves the accent variables unset (glitched
+        // startup colors) instead of falling back to the default.
+        hex = /^#[0-9a-fA-F]{6}$/.test(stored) ? stored : hex;
+      } catch { /* ignore */ }
       return [name, hex];
     }
     return [ACCENTS.includes(name) ? name : "mint", null];
@@ -267,7 +297,10 @@
     }
     try {
       const saved = localStorage.getItem("cw:appearance") || "tinted";
-      return saved === "color" ? "tinted" : saved;
+      if (saved === "color") return "tinted";
+      // Validate: an unknown stored value would leave data-appearance
+      // matching no CSS rule and the menu with no finish selected.
+      return ["tinted", "clear"].includes(saved) ? saved : "tinted";
     } catch {
       return "tinted";
     }
@@ -298,7 +331,16 @@
     petOn = !petOn;
     applyPetCheck();
     try { localStorage.setItem("cw:pet", petOn ? "on" : "off"); } catch { /* ignore */ }
-    if (window.__CW_BRIDGE__.togglePet) window.__CW_BRIDGE__.togglePet().catch(() => {});
+    // Explicit show/hide, never a blind toggle: the stored setting and the
+    // window's actual visibility can disagree (tray toggle), and a toggle
+    // would then do the opposite of what the checkmark says. pet.js also
+    // hides itself on the cw:pet=off storage event; hidePet is idempotent.
+    const bridge = window.__CW_BRIDGE__;
+    if (petOn) {
+      if (bridge.showPet) bridge.showPet().catch(() => {});
+    } else if (bridge.hidePet) {
+      bridge.hidePet().catch(() => {});
+    }
   });
 
   let petRoamOn = (() => {

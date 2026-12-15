@@ -264,6 +264,8 @@
       transition: color 0.14s ease;
     }
     .menu button:hover svg.ic { color: var(--ink); }
+    .menu button[data-appearance][aria-pressed="true"] { background: rgba(255, 255, 255, 0.09); }
+    .menu button[data-appearance][aria-pressed="true"] svg.ic { color: var(--accent); }
     .menu-label {
       display: block;
       padding: 7px 10px 3px;
@@ -625,8 +627,8 @@
 
     <div class="menu" id="widget-menu" hidden>
       <span class="menu-label">Finish</span>
-      <button type="button" data-appearance="tinted"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c2.8 3.6 5.5 6.7 5.5 10a5.5 5.5 0 1 1-11 0c0-3.3 2.7-6.4 5.5-10Z"/></svg>Tinted</button>
-      <button type="button" data-appearance="clear"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 4.7-9 4.7-9-4.7L12 3Z"/><path d="m3 12.3 9 4.7 9-4.7"/></svg>Clear</button>
+      <button type="button" data-appearance="tinted" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c2.8 3.6 5.5 6.7 5.5 10a5.5 5.5 0 1 1-11 0c0-3.3 2.7-6.4 5.5-10Z"/></svg>Tinted</button>
+      <button type="button" data-appearance="clear" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 4.7-9 4.7-9-4.7L12 3Z"/><path d="m3 12.3 9 4.7 9-4.7"/></svg>Clear</button>
       <span class="menu-label">Accent</span>
       <div class="accent-row" role="group" aria-label="Accent gradient">
         <button type="button" class="accent-sw" data-accent="mint" aria-pressed="true" title="Mint" style="background:linear-gradient(135deg,#45e06a,#58a6ff)"></button>
