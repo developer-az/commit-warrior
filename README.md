@@ -11,7 +11,7 @@
 ## Demo
 
 <p align="center">
-  <img src="docs/demo.gif" alt="Sir Commits roaming the desktop: he spots a window, scrambles up its face and patrols along its top edge" width="640" />
+  <img src="docs/demo.gif" alt="Sir Commits scrambles up a window's face and patrols along its top edge" width="640" />
 </p>
 
 <p align="center">
