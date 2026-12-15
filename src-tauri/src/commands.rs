@@ -265,7 +265,14 @@ pub fn pet_shelves(app: tauri::AppHandle) -> Result<Value, String> {
         unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
             let ctx = &mut *(lparam.0 as *mut Ctx);
             unsafe {
-                if !IsWindowVisible(hwnd).as_bool() || GetWindowThreadProcessId(hwnd, None) == ctx.own_pid {
+                // GetWindowThreadProcessId with a NULL out-param returns the
+                // THREAD id, never the process id — passing None here made
+                // the own-window exclusion a no-op, so the pet's own window
+                // showed up as a shelf and he spent his walks climbing
+                // himself to the top of the screen. Pass a real out-param.
+                let mut pid: u32 = 0;
+                let _thread_id = GetWindowThreadProcessId(hwnd, Some(&mut pid as *mut u32));
+                if !IsWindowVisible(hwnd).as_bool() || pid == ctx.own_pid {
                     return BOOL(1);
                 }
                 let mut rect = windows::Win32::Foundation::RECT::default();

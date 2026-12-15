@@ -259,10 +259,18 @@
     const wasWantSleep = wantSleep;
     sleeping = false;
     wantSleep = false;
+    if (typeof sleepCapTimer !== "undefined") clearTimeout(sleepCapTimer);
     if (body.dataset.state === "sleep") setState("idle");
     if (wasSleeping || wasWantSleep) roaming.until = Date.now() + 3000;
     armSleepTimer();
   }
+  // Held sleep is capped: he naps, then gets up on his own. An unbounded
+  // sleep turned him into a permanent statue whenever a click missed his
+  // (window-margin-trimmed) hit area — the "does nothing, can't be moved"
+  // failure — so attention wakes him early and this timer guarantees he
+  // resumes roaming even if nobody ever reaches him.
+  const SLEEP_CAP_MS = 150000;
+  let sleepCapTimer = null;
   function fallAsleep() {
     wantSleep = false;
     sleeping = true;
@@ -271,6 +279,10 @@
     moveAccY = 0;
     hush();
     setState("sleep");
+    clearTimeout(sleepCapTimer);
+    sleepCapTimer = setTimeout(() => {
+      if (sleeping) wake();
+    }, SLEEP_CAP_MS);
   }
   armSleepTimer();
 
@@ -317,7 +329,7 @@
       roaming.until = now + 2500 + Math.random() * 3500;
       if (!sleeping) setState("idle");
     } else {
-      // Nap: settle where he stands, then sleep until woken — no auto-wake.
+      // Nap: settle where he stands, then sleep (capped — see fallAsleep).
       roaming.mode = "idle";
       roaming.until = now + 9000;
       wantSleep = true;

@@ -403,7 +403,11 @@ pub fn run() {
                         if !ok {
                             continue;
                         }
-                        let ix = (size.width as f64 * 0.2) as i32;
+                        // 10% side margins: the old 20% trimmed clicks off
+                        // the visible sprite's shield/paws (the 144px cell
+                        // sits in a 160px window with the cat near its
+                        // edges), which read as "he can't be clicked".
+                        let ix = (size.width as f64 * 0.1) as i32;
                         // Top ~88px (about 0.39 of the 228px window) holds
                         // the speech bubble: clicks pass through there; the
                         // sprite body starts lower.
