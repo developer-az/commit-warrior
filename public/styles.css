@@ -1145,26 +1145,26 @@ button {
   display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 380 / 270;
+  aspect-ratio: 420 / 208;
   object-fit: contain;
   border-radius: 3px;
   background: var(--bg);
 }
 
 .card-frame[data-preview="langs"] img {
-  aspect-ratio: 300 / 156;
+  aspect-ratio: 420 / 208;
 }
 
 .card-frame[data-preview="streak"] img {
-  aspect-ratio: 495 / 195;
+  aspect-ratio: 495 / 200;
 }
 
 .card-frame[data-preview="graph"] img {
-  aspect-ratio: 495 / 140;
+  aspect-ratio: 794 / 190;
 }
 
 .card-frame[data-preview="activity"] img {
-  aspect-ratio: 840 / 280;
+  aspect-ratio: 840 / 300;
 }
 
 /* Markdown block */

@@ -862,22 +862,37 @@
     });
 
     const lines = [];
-    if (selected.has("stats")) {
+    const user = escapeHtml(username);
+    if (selected.has("stats") || selected.has("langs")) {
+      const row = [];
+      if (selected.has("stats")) {
+        row.push(
+          `  <a href="https://github.com/${user}"><img src="${urls.stats}" width="420" alt="${user}'s GitHub stats" /></a>`
+        );
+      }
+      if (selected.has("langs")) {
+        row.push(
+          `  <img src="${urls.langs}" width="420" alt="Top Languages" />`
+        );
+      }
+      lines.push(`<p align="center">\n${row.join("\n")}\n</p>`);
+    }
+    if (selected.has("activity")) {
       lines.push(
-        `[![${username}'s GitHub stats](${urls.stats})](https://github.com/${username})`
+        `<p align="center">\n  <img src="${urls.activity}" width="840" alt="Activity Graph" />\n</p>`
       );
     }
-    if (selected.has("langs")) lines.push(`![Top Languages](${urls.langs})`);
-    if (selected.has("activity")) {
-      lines.push(`![Activity Graph](${urls.activity})`);
-    }
     if (selected.has("graph")) {
-      lines.push(`![Contribution Graph](${urls.graph})`);
+      lines.push(
+        `<p align="center">\n  <img src="${urls.graph}" width="794" alt="Contribution Graph" />\n</p>`
+      );
     }
     if (selected.has("streak")) {
-      lines.push(`![GitHub Streak](${urls.streak})`);
+      lines.push(
+        `<p align="center">\n  <img src="${urls.streak}" width="495" alt="GitHub Streak" />\n</p>`
+      );
     }
-    document.getElementById("markdown-output").textContent = lines.join("\n");
+    document.getElementById("markdown-output").textContent = lines.join("\n\n");
   }
 
   async function loadUser(username, { scroll = true } = {}) {

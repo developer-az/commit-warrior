@@ -2,87 +2,22 @@
  * Render a GitHub-style README stats SVG card.
  */
 
-const THEMES = {
-  default: {
-    title: "#2ea043",
-    text: "#e6edf3",
-    icon: "#3fb950",
-    bg: "#0d1117",
-    border: "#30363d",
-    ring: "#238636",
-    muted: "#8b949e",
-  },
-  dark: {
-    title: "#58a6ff",
-    text: "#e6edf3",
-    icon: "#58a6ff",
-    bg: "#0d1117",
-    border: "#30363d",
-    ring: "#1f6feb",
-    muted: "#8b949e",
-  },
-  radical: {
-    title: "#fe428e",
-    text: "#a9fef7",
-    icon: "#f8d847",
-    bg: "#141321",
-    border: "#fe428e55",
-    ring: "#fe428e",
-    muted: "#a9fef799",
-  },
-  tokyonight: {
-    title: "#70a5fd",
-    text: "#38bdae",
-    icon: "#bf91f3",
-    bg: "#1a1b27",
-    border: "#70a5fd44",
-    ring: "#bf91f3",
-    muted: "#38bdae99",
-  },
-  transparent: {
-    title: "#2ea043",
-    text: "#e6edf3",
-    icon: "#3fb950",
-    bg: "#00000000",
-    border: "#00000000",
-    ring: "#238636",
-    muted: "#8b949e",
-  },
-  professional: {
-    title: "#8eb4e3",
-    text: "#e6e9ef",
-    icon: "#6b9bd1",
-    bg: "#121820",
-    border: "#252f3d",
-    ring: "#6b9bd1",
-    muted: "#8a939f",
-  },
-  light: {
-    title: "#0969da",
-    text: "#1f2328",
-    icon: "#1a7f37",
-    bg: "#ffffff",
-    border: "#d0d7de",
-    ring: "#1a7f37",
-    muted: "#656d76",
-  },
-};
-
-function escapeXml(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
-
-function formatNumber(n) {
-  const num = Number(n) || 0;
-  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
-  if (num >= 10_000) return `${(num / 1_000).toFixed(1)}k`;
-  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}k`;
-  return String(num);
-}
+const {
+  FONT_FAMILY,
+  THEMES,
+  escapeXml,
+  formatValue,
+  getTheme,
+  isTrue,
+  num,
+  fitFontSize,
+  textTag,
+  frameDefs,
+  frameRects,
+  brandMark,
+  loginChip,
+  emptyCard,
+} = require("./shared");
 
 const ICONS = {
   star: `<path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/>`,
@@ -95,10 +30,10 @@ const ICONS = {
   followers: `<path fill="currentColor" d="M2 5.5a3.5 3.5 0 1 1 5.898 2.549 5.508 5.508 0 0 1 3.034 4.084.75.75 0 1 1-1.482.235 4.001 4.001 0 0 0-7.9 0 .75.75 0 0 1-1.482-.236A5.507 5.507 0 0 1 3.102 8.05 3.493 3.493 0 0 1 2 5.5ZM11 4a3.001 3.001 0 0 1 2.22 5.018 5.01 5.01 0 0 1 2.56 3.012.749.749 0 0 1-.885.954.752.752 0 0 1-.549-.514 3.507 3.507 0 0 0-2.522-2.372.75.75 0 0 1-.574-.73v-.352a.75.75 0 0 1 .416-.672A1.5 1.5 0 0 0 11 5.5.75.75 0 0 1 11 4Zm-5.5-.5a2 2 0 1 0-.001 3.999A2 2 0 0 0 5.5 3.5Z"/>`,
 };
 
-function iconSvg(name, color, x, y) {
+function iconSvg(name, color, x, y, size = 13) {
   const path = ICONS[name] || ICONS.star;
-  return `<g transform="translate(${x},${y})" style="color:${color}">
-    <svg width="16" height="16" viewBox="0 0 16 16">${path}</svg>
+  return `<g transform="translate(${num(x)},${num(y)})" style="color:${color}">
+    <svg width="${num(size)}" height="${num(size)}" viewBox="0 0 16 16">${path}</svg>
   </g>`;
 }
 
@@ -107,11 +42,10 @@ function iconSvg(name, color, x, y) {
  * @param {object} options
  */
 function renderStatsCard(stats, options = {}) {
-  const theme = THEMES[options.theme] || THEMES.default;
+  const theme = getTheme(options, "default");
   const showIcons = options.show_icons !== false && options.show_icons !== "false";
-  const hideRank = options.hide_rank === true || options.hide_rank === "true";
-  const hideBorder =
-    options.hide_border === true || options.hide_border === "true";
+  const hideRank = isTrue(options.hide_rank);
+  const hideBorder = isTrue(options.hide_border);
 
   const hide = new Set(
     String(options.hide || "")
@@ -121,7 +55,7 @@ function renderStatsCard(stats, options = {}) {
   );
 
   const rows = [
-    { key: "stars", label: "Total Stars Earned", value: stats.totalStars, icon: "star" },
+    { key: "stars", label: "Total Stars", value: stats.totalStars, icon: "star" },
     { key: "commits", label: "Total Commits", value: stats.totalCommits, icon: "commits" },
     { key: "prs", label: "Total PRs", value: stats.totalPRs, icon: "prs" },
     { key: "prs_merged", label: "PRs Merged", value: stats.mergedPRs, icon: "merged" },
@@ -132,7 +66,6 @@ function renderStatsCard(stats, options = {}) {
     { key: "followers", label: "Followers", value: stats.followers, icon: "followers" },
   ].filter((r) => !hide.has(r.key));
 
-  // Default visible set (compact professional card) unless custom hide used
   const defaultKeys = new Set([
     "stars",
     "commits",
@@ -149,61 +82,149 @@ function renderStatsCard(stats, options = {}) {
       .map((s) => s.trim())
       .filter(Boolean)
   );
-  const visible = rows.filter(
-    (r) => defaultKeys.has(r.key) || extra.has(r.key)
-  );
+  const visible = rows.filter((r) => defaultKeys.has(r.key) || extra.has(r.key));
 
-  const lineHeight = 25;
-  const paddingTop = 50;
-  const height = paddingTop + visible.length * lineHeight + 20;
-  const width = hideRank ? 380 : 460;
-  const title = `${escapeXml(stats.name)}'s GitHub Stats`;
+  const name = stats.name || stats.login || "GitHub";
+  const title = `${name}'s GitHub Stats`;
+  const width = 420;
 
-  const rank = stats.rank || { level: "C", score: 0 };
-  const circumference = 2 * Math.PI * 40;
-  const progress = Math.min(100, Math.max(0, rank.score));
-  const dash = (progress / 100) * circumference;
+  if (!visible.length) {
+    return emptyCard({
+      id: "cw-stats",
+      width,
+      height: 208,
+      title,
+      message: "No stats to display for this profile yet.",
+      theme,
+      hideBorder,
+      ariaLabel: title,
+    });
+  }
 
+  let height = 208;
   let body = "";
-  visible.forEach((row, i) => {
-    const y = paddingTop + i * lineHeight;
-    const labelX = showIcons ? 45 : 25;
-    body += `
-      ${showIcons ? iconSvg(row.icon, theme.icon, 25, y - 12) : ""}
-      <text x="${labelX}" y="${y}" class="stat" fill="${theme.text}">${escapeXml(row.label)}:</text>
-      <text x="${hideRank ? 340 : 300}" y="${y}" class="stat bold" fill="${theme.text}" text-anchor="end">${formatNumber(row.value)}</text>
-    `;
-  });
 
-  const rankSvg = hideRank
-    ? ""
-    : `
-    <g transform="translate(${width - 90}, ${height / 2})">
-      <circle cx="0" cy="0" r="40" fill="none" stroke="${theme.border}" stroke-width="6"/>
-      <circle cx="0" cy="0" r="40" fill="none" stroke="${theme.ring}" stroke-width="6"
-        stroke-dasharray="${dash} ${circumference}"
-        stroke-linecap="round" transform="rotate(-90)"
-        style="animation: rank 1s ease-out forwards"/>
-      <text x="0" y="6" text-anchor="middle" class="rank" fill="${theme.title}">${escapeXml(rank.level)}</text>
-      <text x="0" y="58" text-anchor="middle" class="rank-label" fill="${theme.muted}">Rank</text>
-    </g>`;
+  if (hideRank) {
+    const padX = 20;
+    const gap = 8;
+    const cols = 4;
+    const tileW = (width - padX * 2 - gap * (cols - 1)) / cols;
+    const tileH = 64;
+    const startY = 56;
+    const rowCount = Math.max(2, Math.ceil(visible.length / cols));
+    if (rowCount > 2) {
+      height = startY + rowCount * tileH + (rowCount - 1) * gap + 16;
+    }
+
+    visible.forEach((row, i) => {
+      const col = i % cols;
+      const r = Math.floor(i / cols);
+      const x = padX + col * (tileW + gap);
+      const y = startY + r * (tileH + gap);
+      const value = formatValue(row.value);
+      const valueSize = fitFontSize(value, tileW - 20, 18, 13);
+      body += `
+      <rect x="${num(x)}" y="${num(y)}" width="${num(tileW)}" height="${num(tileH)}" rx="11" fill="${theme.surface}" stroke="${theme.border}" stroke-opacity="0.75"/>
+      ${showIcons ? iconSvg(row.icon, theme.icon, x + 10, y + 9, 13) : ""}
+      ${textTag(x + 10, showIcons ? y + 40 : y + 35, value, {
+        fill: theme.text,
+        size: String(valueSize),
+        weight: "700",
+      })}
+      ${textTag(x + 10, showIcons ? y + 55 : y + 51, row.label, {
+        fill: theme.muted,
+        size: "9.5",
+        weight: "500",
+      })}`;
+    });
+  } else {
+    const padX = 20;
+    const gap = 6;
+    const cols = 2;
+    const tileW = 133;
+    const tileH = 29.5;
+    const startY = 56;
+    const rowCount = Math.max(4, Math.ceil(visible.length / cols));
+    if (rowCount > 4) {
+      height = startY + rowCount * tileH + (rowCount - 1) * gap + 16;
+    }
+
+    visible.forEach((row, i) => {
+      const col = i % cols;
+      const r = Math.floor(i / cols);
+      const x = padX + col * (tileW + gap);
+      const y = startY + r * (tileH + gap);
+      const value = formatValue(row.value);
+      const valueSize = fitFontSize(value, 48, 12.5, 9.5);
+      const labelX = showIcons ? x + 27 : x + 9;
+      body += `
+      <rect x="${num(x)}" y="${num(y)}" width="${num(tileW)}" height="${num(tileH)}" rx="9" fill="${theme.surface}" stroke="${theme.border}" stroke-opacity="0.75"/>
+      ${showIcons ? iconSvg(row.icon, theme.icon, x + 9, y + 8.5, 13) : ""}
+      ${textTag(labelX, y + 18.8, row.label, {
+        fill: theme.muted,
+        size: "9.2",
+        weight: "500",
+      })}
+      ${textTag(x + tileW - 9, y + 19.2, value, {
+        anchor: "end",
+        fill: theme.text,
+        size: String(valueSize),
+        weight: "700",
+      })}`;
+    });
+
+    const panelX = 304;
+    const panelW = 96;
+    const panelY = 56;
+    const panelH = height - panelY - 16;
+    const cx = panelX + panelW / 2;
+    const cy = panelY + panelH / 2 - 12;
+    const r = 34;
+    const circumference = 2 * Math.PI * r;
+    const rank = stats.rank || { level: "C", score: 0 };
+    const score = Math.max(0, Math.min(100, Number(rank.score) || 0));
+    const dash = (score / 100) * circumference;
+    const level = String(rank.level ?? "C");
+    const letterSize = fitFontSize(level, 48, 23, 16);
+
+    body += `
+    <rect x="${panelX}" y="${panelY}" width="${panelW}" height="${num(panelH)}" rx="12" fill="${theme.surface}" stroke="${theme.border}" stroke-opacity="0.85"/>
+    <circle cx="${num(cx)}" cy="${num(cy)}" r="${r}" fill="none" stroke="${theme.border}" stroke-width="5"/>
+    ${
+      dash > 0
+        ? `<circle cx="${num(cx)}" cy="${num(cy)}" r="${r}" fill="none" stroke="${theme.ring}" stroke-width="5" stroke-dasharray="${num(dash)} ${num(circumference)}" stroke-linecap="round" transform="rotate(-90 ${num(cx)} ${num(cy)})"/>`
+        : ""
+    }
+    ${textTag(cx, cy + 5, level, {
+      anchor: "middle",
+      fill: theme.accent2,
+      size: String(letterSize),
+      weight: "700",
+    })}
+    ${textTag(cx, cy + 21, String(Math.round(score)), {
+      anchor: "middle",
+      fill: theme.muted,
+      size: "8.5",
+      weight: "500",
+    })}
+    ${textTag(cx, panelY + panelH - 18, "Rank", {
+      anchor: "middle",
+      fill: theme.muted,
+      size: "10.5",
+      weight: "600",
+      spacing: "0.4",
+    })}`;
+  }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${title}">
-  <title>${title}</title>
-  <style>
-    .title { font: 600 18px 'Segoe UI', Ubuntu, Sans-Serif; }
-    .stat { font: 400 14px 'Segoe UI', Ubuntu, Sans-Serif; }
-    .stat.bold { font-weight: 700; }
-    .rank { font: 800 24px 'Segoe UI', Ubuntu, Sans-Serif; }
-    .rank-label { font: 600 12px 'Segoe UI', Ubuntu, Sans-Serif; }
-    @keyframes rank { from { stroke-dasharray: 0 ${circumference}; } }
-  </style>
-  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8"
-    fill="${theme.bg}" stroke="${hideBorder ? "none" : theme.border}"/>
-  <text x="25" y="32" class="title" fill="${theme.title}">${title}</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${num(height)}" viewBox="0 0 ${width} ${num(height)}" role="img" aria-label="${escapeXml(title)}" font-family="${FONT_FAMILY}">
+  <title>${escapeXml(title)}</title>
+  ${frameDefs("cw-stats", theme)}
+  ${frameRects("cw-stats", width, height, hideBorder, theme)}
+  ${brandMark(20, 14, theme)}
+  ${textTag(54, 33, title, { fill: theme.title, size: "16", weight: "600" })}
+  ${loginChip(width - 20, 16, stats.login, theme)}
   ${body}
-  ${rankSvg}
 </svg>`;
 }
 

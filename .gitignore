@@ -13,3 +13,4 @@ certificates/*.key
 certificates/*.pem
 certificates/*.pfx
 .cache_ggshield
+.vercel

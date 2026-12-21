@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const { renderStatsCard } = require("../src/cards/stats");
 const { renderLanguagesCard } = require("../src/cards/languages");
 const { renderActivityCard, smoothPath } = require("../src/cards/activity");
+const { renderStreakCard } = require("../src/cards/streak");
+const { renderGraphCard } = require("../src/cards/graph");
 const { renderMilestonesCard } = require("../src/cards/milestones");
 
 const sample = {
@@ -83,5 +85,82 @@ describe("SVG cards", () => {
     assert.match(svg, /Activity thresholds/);
     assert.match(svg, /1K commits/);
     assert.match(svg, /25 merged PRs/);
+  });
+
+  it("keeps the cohesive 420x208 stats frame in both rank modes", () => {
+    const hidden = renderStatsCard(sample, {
+      hide_rank: true,
+      theme: "professional",
+    });
+    assert.match(hidden, /width="420"/);
+    assert.match(hidden, /height="208"/);
+    assert.doesNotMatch(hidden, />Rank</);
+    assert.match(hidden, /#0e151f/);
+    assert.match(hidden, /#0a1018/);
+
+    const shown = renderStatsCard(sample, {
+      hide_rank: false,
+      theme: "professional",
+    });
+    assert.match(shown, /width="420"/);
+    assert.match(shown, /height="208"/);
+    assert.match(shown, />Rank</);
+    assert.match(shown, /A\+/);
+  });
+
+  it("renders a dash for a null stats value", () => {
+    const svg = renderStatsCard(
+      { ...sample, contributedTo: null },
+      { hide_rank: true }
+    );
+    assert.match(svg, />—</);
+  });
+
+  it("renders the compact languages donut at 420x208", () => {
+    const svg = renderLanguagesCard(sample, {
+      layout: "compact",
+      theme: "professional",
+    });
+    assert.match(svg, /width="420"/);
+    assert.match(svg, /height="208"/);
+    assert.match(svg, /TypeScript/);
+    assert.match(svg, /42%\.?/);
+  });
+
+  it("renders streak and graph cards at their new sizes", () => {
+    const streak = renderStreakCard(
+      {
+        ...sample,
+        yearContributions: 354,
+        streak: {
+          currentStreak: 12,
+          currentStart: "2026-08-03",
+          currentEnd: "2026-08-14",
+          longestStreak: 40,
+          longestStart: "2026-01-01",
+          longestEnd: "2026-02-09",
+        },
+      },
+      { theme: "professional" }
+    );
+    assert.match(streak, /width="495"/);
+    assert.match(streak, /height="200"/);
+    assert.match(streak, /Current Streak/);
+    assert.match(streak, />12</);
+
+    const graph = renderGraphCard(
+      {
+        ...sample,
+        yearContributions: 354,
+        calendar: [
+          { date: "2026-08-09", count: 0, level: 0 },
+          { date: "2026-08-10", count: 5, level: 4 },
+        ],
+      },
+      { theme: "professional" }
+    );
+    assert.match(graph, /width="794"/);
+    assert.match(graph, /height="190"/);
+    assert.match(graph, /354 in the last year/);
   });
 });

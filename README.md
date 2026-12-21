@@ -137,13 +137,20 @@ Each chart answers one question with one series and one data hue:
 
 ## README embeds
 
-Defaults favor the **Professional** theme and hide the rank badge.
+Defaults favor the **Professional** theme and hide the rank badge. The stats and languages cards are designed to sit side by side at 420 px, with the activity graph full width below.
 
-```md
-[![GitHub stats](https://commit-warrior.vercel.app/api/stats?username=YOUR_USERNAME&theme=professional&hide_rank=true)](https://github.com/YOUR_USERNAME)
-![Top Languages](https://commit-warrior.vercel.app/api/top-langs?username=YOUR_USERNAME&theme=professional&layout=compact)
-![Activity Graph](https://commit-warrior.vercel.app/api/activity?username=YOUR_USERNAME&theme=professional)
+```html
+<p align="center">
+  <a href="https://github.com/YOUR_USERNAME"><img src="https://commit-warrior.vercel.app/api/stats?username=YOUR_USERNAME&theme=professional&show_icons=true&hide_rank=true" width="420" alt="YOUR_USERNAME's GitHub stats" /></a>
+  <img src="https://commit-warrior.vercel.app/api/top-langs?username=YOUR_USERNAME&theme=professional&layout=compact" width="420" alt="Top Languages" />
+</p>
+
+<p align="center">
+  <img src="https://commit-warrior.vercel.app/api/activity?username=YOUR_USERNAME&theme=professional" width="840" alt="Activity Graph" />
+</p>
 ```
+
+Other cards — streak (495×200), contribution graph (794×190) and milestones — share the same themes and query options.
 
 ## API
 
@@ -172,9 +179,9 @@ Optional `WARM_USERS=user1,user2` pre-caches profiles at startup so the first re
 
 ```bash
 npm install
-npm test                      # Node unit tests (30)
+npm test                      # Node unit tests (45)
 npm start                     # http://localhost:3000
-cd src-tauri && cargo test    # Rust unit tests (12)
+cd src-tauri && cargo test    # Rust unit tests (15)
 ```
 
 Layout:

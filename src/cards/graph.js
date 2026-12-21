@@ -2,15 +2,20 @@
  * GitHub-style contribution heatmap SVG for README embeds.
  */
 
-const { THEMES } = require("./stats");
-
-function escapeXml(s) {
-  return String(s)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+const {
+  FONT_FAMILY,
+  MONTHS,
+  escapeXml,
+  formatCount,
+  getTheme,
+  isTrue,
+  num,
+  textTag,
+  frameDefs,
+  frameRects,
+  brandMark,
+  emptyCard,
+} = require("./shared");
 
 const LEVEL_COLORS = {
   default: ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"],
@@ -30,33 +35,36 @@ function weekday(iso) {
  * @param {object} options
  */
 function renderGraphCard(stats, options = {}) {
-  const theme = THEMES[options.theme] || THEMES.default;
-  const hideBorder =
-    options.hide_border === true || options.hide_border === "true";
+  const theme = getTheme(options, "default");
+  const hideBorder = isTrue(options.hide_border);
   const palette = LEVEL_COLORS[options.theme] || LEVEL_COLORS.default;
   const days = [...(stats.calendar || [])].sort((a, b) =>
     a.date < b.date ? -1 : 1
   );
-  const name = escapeXml(stats.name || stats.login || "GitHub");
+  const name = stats.name || stats.login || "GitHub";
   const total = stats.yearContributions ?? 0;
 
   if (!days.length) {
-    return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="495" height="140" viewBox="0 0 495 140" role="img">
-  <title>${name}'s Contribution Graph</title>
-  <rect x="0.5" y="0.5" width="494" height="139" rx="8" fill="${theme.bg}" stroke="${hideBorder ? "none" : theme.border}"/>
-  <text x="24" y="40" fill="${theme.title}" font-family="Segoe UI, Ubuntu, sans-serif" font-size="16" font-weight="600">${name}'s Contributions</text>
-  <text x="24" y="78" fill="${theme.muted}" font-family="Segoe UI, Ubuntu, sans-serif" font-size="13">Contribution calendar is unavailable for this profile right now.</text>
-</svg>`;
+    return emptyCard({
+      id: "cw-graph",
+      width: 495,
+      height: 140,
+      title: `${name}'s Contribution Graph`,
+      message: "Contribution calendar is unavailable for this profile right now.",
+      theme,
+      hideBorder,
+      ariaLabel: `${name}'s Contribution Graph`,
+    });
   }
 
   const cell = 11;
   const gap = 3;
-  const left = 36;
-  const top = 52;
+  const pitch = cell + gap;
+  const left = 38;
+  const top = 64;
   const weeks = 53;
-  const width = left + weeks * (cell + gap) + 16;
-  const height = top + 7 * (cell + gap) + 28;
+  const width = left + weeks * pitch + 14;
+  const height = 190;
 
   // Bucket days into week columns (Sun-start, like GitHub)
   const columns = [];
@@ -72,51 +80,114 @@ function renderGraphCard(stats, options = {}) {
   if (col.length) columns.push(col);
   const shown = columns.slice(-weeks);
 
+  // Month labels from first day of columns, non-overlapping
+  const monthLabels = [];
+  let prevMonthKey = "";
+  shown.forEach((week, wi) => {
+    const first = week[0];
+    const date = first ? String(first.date || "") : "";
+    if (date.length < 7) return;
+    const key = date.slice(0, 7);
+    if (key === prevMonthKey) return;
+    prevMonthKey = key;
+    const monthIdx = Number(date.slice(5, 7)) - 1;
+    if (!Number.isInteger(monthIdx) || monthIdx < 0 || monthIdx > 11) return;
+    const x = left + wi * pitch;
+    if (monthLabels.length && x - monthLabels[monthLabels.length - 1].x < 26) {
+      if (wi > 0) monthLabels[monthLabels.length - 1] = { x, label: MONTHS[monthIdx] };
+    } else {
+      monthLabels.push({ x, label: MONTHS[monthIdx] });
+    }
+  });
+  const monthSvg = monthLabels
+    .map((m) => {
+      const x = Math.min(m.x, width - 28);
+      return textTag(x, 55, m.label, {
+        fill: theme.muted,
+        size: "9.5",
+        weight: "500",
+      });
+    })
+    .join("\n  ");
+
   let cells = "";
   shown.forEach((week, wi) => {
     week.forEach((day) => {
       const row = weekday(day.date);
       const level = Math.max(0, Math.min(4, Number(day.level) || 0));
-      const x = left + wi * (cell + gap);
-      const y = top + row * (cell + gap);
-      cells += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" rx="2" fill="${palette[level]}">
-        <title>${escapeXml(day.date)}: ${day.count ?? level} contributions</title>
-      </rect>`;
+      const x = left + wi * pitch;
+      const y = top + row * pitch;
+      const count = day.count ?? level;
+      cells += `<rect x="${num(x)}" y="${num(y)}" width="${cell}" height="${cell}" rx="2.5" fill="${palette[level]}">
+        <title>${escapeXml(day.date)}: ${escapeXml(String(count))} contributions</title>
+      </rect>\n  `;
     });
   });
 
-  const labels = ["Sun", "", "Tue", "", "Thu", "", "Sat"]
+  const weekdayLabels = ["Sun", "", "Tue", "", "Thu", "", "Sat"]
     .map((lab, i) =>
       lab
-        ? `<text x="8" y="${top + i * (cell + gap) + 9}" class="dow" fill="${theme.muted}">${lab}</text>`
+        ? textTag(left - 10, top + i * pitch + 8.5, lab, {
+            anchor: "end",
+            fill: theme.muted,
+            size: "9",
+            weight: "400",
+          })
         : ""
     )
+    .filter(Boolean)
     .join("");
 
+  const legendY = 169;
+  const legendBox = 10;
+  const legendStep = 13;
+  const moreX = width - 20;
+  const boxesEnd = moreX - 34;
+  const boxesStart = boxesEnd - (5 * legendBox + 4 * (legendStep - legendBox));
+  const lessX = boxesStart - 8;
   const legend = [0, 1, 2, 3, 4]
     .map((lvl, i) => {
-      const x = width - 16 - (5 - i) * (cell + 3);
-      return `<rect x="${x}" y="${height - 20}" width="${cell}" height="${cell}" rx="2" fill="${palette[lvl]}"/>`;
+      const x = boxesStart + i * legendStep;
+      return `<rect x="${num(x)}" y="${legendY}" width="${legendBox}" height="${legendBox}" rx="2.5" fill="${palette[lvl]}"/>`;
     })
     .join("");
 
+  const headerTitle = `${name}'s Contributions`;
+  const chipText = `${formatCount(total)} in the last year`;
+  const chipW = Math.max(46, Math.round(chipText.length * 5.4 + 20));
+  const chipX = width - 20 - chipW;
+  const title = `${name}'s Contribution Graph`;
+
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${name}'s contribution graph">
-  <title>${name}'s Contribution Graph</title>
-  <style>
-    .title { font: 600 16px 'Segoe UI', Ubuntu, Sans-Serif; }
-    .meta { font: 400 12px 'Segoe UI', Ubuntu, Sans-Serif; }
-    .dow { font: 400 9px 'Segoe UI', Ubuntu, Sans-Serif; }
-  </style>
-  <rect x="0.5" y="0.5" width="${width - 1}" height="${height - 1}" rx="8"
-    fill="${theme.bg}" stroke="${hideBorder ? "none" : theme.border}"/>
-  <text x="16" y="28" class="title" fill="${theme.title}">${name}'s Contributions</text>
-  <text x="${width - 16}" y="28" text-anchor="end" class="meta" fill="${theme.muted}">${total} in the last year</text>
-  ${labels}
+<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(`${name}'s contribution graph`)}" font-family="${FONT_FAMILY}">
+  <title>${escapeXml(title)}</title>
+  ${frameDefs("cw-graph", theme)}
+  ${frameRects("cw-graph", width, height, hideBorder, theme)}
+  ${brandMark(20, 12, theme)}
+  ${textTag(54, 31, headerTitle, { fill: theme.title, size: "16", weight: "600" })}
+  <rect x="${num(chipX)}" y="12" width="${chipW}" height="26" rx="13" fill="${theme.surface}" stroke="${theme.border}"/>
+  ${textTag(chipX + chipW / 2, 29, chipText, {
+    anchor: "middle",
+    fill: theme.muted,
+    size: "9.5",
+    weight: "500",
+  })}
+  ${monthSvg}
+  ${weekdayLabels}
   ${cells}
-  <text x="${width - 16 - 5 * (cell + 3) - 28}" y="${height - 11}" class="dow" fill="${theme.muted}">Less</text>
+  ${textTag(lessX, 177, "Less", {
+    anchor: "end",
+    fill: theme.muted,
+    size: "9",
+    weight: "400",
+  })}
   ${legend}
-  <text x="${width - 12}" y="${height - 11}" text-anchor="end" class="dow" fill="${theme.muted}">More</text>
+  ${textTag(moreX, 177, "More", {
+    anchor: "end",
+    fill: theme.muted,
+    size: "9",
+    weight: "400",
+  })}
 </svg>`;
 }
 
