@@ -10,10 +10,19 @@ const cache = new Map();
 /** @type {Map<string, Promise<object>>} */
 const inFlight = new Map();
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const PARTIAL_CACHE_TTL_MS = 120 * 1000; // partial snapshots refresh quickly
 const STALE_TTL_MS = 24 * 60 * 60 * 1000; // keep last good snapshot for a day
+const REQUEST_TIMEOUT_MS = 10000;
+const COLLAB_TIMEOUT_MS = 2000;
 
 /** When a configured token returns 401, stop attaching it and use public REST. */
 let tokenRevoked = false;
+/** Test-only clock offset so cache TTLs can be exercised without waiting. */
+let clockOffsetMs = 0;
+
+function nowMs() {
+  return Date.now() + clockOffsetMs;
+}
 
 function getToken() {
   if (tokenRevoked) return "";
@@ -42,12 +51,19 @@ function authHeaders({ allowAuth = true } = {}) {
 }
 
 async function ghFetch(url, options = {}) {
+  const {
+    signal: externalSignal,
+    timeoutMs = REQUEST_TIMEOUT_MS,
+    ...rest
+  } = options;
   const attempt = async (allowAuth) => {
+    const signal = externalSignal || AbortSignal.timeout(timeoutMs);
     const res = await fetch(url, {
-      ...options,
+      ...rest,
+      signal,
       headers: {
         ...authHeaders({ allowAuth }),
-        ...(options.headers || {}),
+        ...(rest.headers || {}),
       },
     });
     return res;
@@ -99,16 +115,14 @@ async function graphql(query, variables = {}) {
         : 400;
     throw err;
   }
-  return data.data;
+  return data.data || {};
 }
 
 function cacheGet(key) {
   const hit = cache.get(key);
   if (!hit) return null;
-  if (Date.now() > hit.expires) {
-    cache.delete(key);
-    return null;
-  }
+  // Expired-fresh entries stay around as stale snapshots until staleUntil.
+  if (nowMs() > hit.expires) return null;
   return hit.value;
 }
 
@@ -116,20 +130,85 @@ function cacheGet(key) {
 function cacheGetStale(key) {
   const hit = cache.get(key);
   if (!hit) return null;
-  if (Date.now() > hit.staleUntil) {
+  if (nowMs() > hit.staleUntil) {
     cache.delete(key);
     return null;
   }
   return hit.value;
 }
 
-function cacheSet(key, value) {
-  const now = Date.now();
+function ttlForValue(value) {
+  return value && value.partial === true ? PARTIAL_CACHE_TTL_MS : CACHE_TTL_MS;
+}
+
+function cacheSet(key, value, ttlMs = ttlForValue(value)) {
+  const now = nowMs();
   cache.set(key, {
     value,
-    expires: now + CACHE_TTL_MS,
+    expires: now + ttlMs,
     staleUntil: now + STALE_TTL_MS,
   });
+}
+
+/**
+ * Fresh cache -> stale-while-revalidate -> in-flight dedupe -> loader.
+ * @template T
+ * @param {string} key
+ * @param {() => Promise<T>} loader
+ * @returns {Promise<T>}
+ */
+function cachedFetch(key, loader) {
+  const cached = cacheGet(key);
+  if (cached) return Promise.resolve(cached);
+
+  const stale = cacheGetStale(key);
+  if (stale) {
+    if (!inFlight.has(key)) {
+      const refresh = Promise.resolve()
+        .then(loader)
+        .then((fresh) => {
+          cacheSet(key, fresh);
+          return fresh;
+        })
+        .catch(() => null)
+        .finally(() => inFlight.delete(key));
+      inFlight.set(key, refresh);
+    }
+    return Promise.resolve(stale);
+  }
+
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+
+  const work = Promise.resolve()
+    .then(loader)
+    .then((fresh) => {
+      cacheSet(key, fresh);
+      return fresh;
+    })
+    .finally(() => inFlight.delete(key));
+  inFlight.set(key, work);
+  return work;
+}
+
+const LOGIN_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/;
+
+function normalizeLogin(username) {
+  const login = String(username || "")
+    .trim()
+    .replace(/^@/, "");
+  if (!LOGIN_RE.test(login)) {
+    const err = new Error("Invalid GitHub username");
+    err.status = 400;
+    throw err;
+  }
+  return login;
+}
+
+function userNotFoundError(username) {
+  const err = new Error(`User "${username}" not found`);
+  err.status = 404;
+  return err;
 }
 
 /**
@@ -168,18 +247,25 @@ function buildCommitSearchQuery(username, range = {}) {
   return q;
 }
 
-async function searchCommitCount(username, range) {
+async function searchCommitCount(username, range, options = {}) {
   const q = buildCommitSearchQuery(username, range);
   const data = await ghFetch(
-    `${GITHUB_API}/search/commits?q=${encodeURIComponent(q)}&per_page=1`
+    `${GITHUB_API}/search/commits?q=${encodeURIComponent(q)}&per_page=1`,
+    options
   );
   return data.total_count || 0;
 }
+
+// ---------------------------------------------------------------------------
+// Contribution calendar
+// ---------------------------------------------------------------------------
 
 async function fetchCalendarGraphQL(username) {
   const data = await graphql(
     `query($login: String!) {
       user(login: $login) {
+        name
+        login
         contributionsCollection {
           contributionCalendar {
             totalContributions
@@ -197,15 +283,14 @@ async function fetchCalendarGraphQL(username) {
     { login: username }
   );
   const user = data.user;
-  if (!user) {
-    const err = new Error(`User "${username}" not found`);
-    err.status = 404;
-    throw err;
-  }
+  if (!user) throw userNotFoundError(username);
   const { calendarFromGraphQL, computeStreaks } = require("./streak");
   const parsed = calendarFromGraphQL(user.contributionsCollection);
   return {
-    ...parsed,
+    name: user.name || user.login || username,
+    login: user.login || username,
+    days: parsed.days,
+    total: parsed.total,
     streak: computeStreaks(parsed.days),
     source: "graphql",
   };
@@ -221,12 +306,11 @@ async function fetchCalendarHTML(username) {
         Accept: "text/html",
         "User-Agent": "CommitWarrior-Stats/2.0",
       },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     }
   );
   if (res.status === 404) {
-    const err = new Error(`User "${username}" not found`);
-    err.status = 404;
-    throw err;
+    throw userNotFoundError(username);
   }
   if (!res.ok) {
     const err = new Error(`GitHub contributions page ${res.status}`);
@@ -243,6 +327,8 @@ async function fetchCalendarHTML(username) {
   // Prefer GitHub's yearly heading over estimated cell counts
   streak.total = parsed.total;
   return {
+    name: username,
+    login: username,
     days: parsed.days,
     total: parsed.total,
     streak,
@@ -250,218 +336,227 @@ async function fetchCalendarHTML(username) {
   };
 }
 
-async function fetchContributionCalendar(username) {
-  const key = `cal:${username.toLowerCase()}`;
-  const cached = cacheGet(key);
-  if (cached) return cached;
-
-  let cal;
+async function loadContributionCalendar(login) {
   if (getToken()) {
     try {
-      cal = await fetchCalendarGraphQL(username);
+      return await fetchCalendarGraphQL(login);
     } catch (err) {
       if (err.status === 404) throw err;
-      cal = await fetchCalendarHTML(username);
+      return fetchCalendarHTML(login);
     }
-  } else {
-    cal = await fetchCalendarHTML(username);
   }
-  cacheSet(key, cal);
-  return cal;
+  return fetchCalendarHTML(login);
 }
 
-async function fetchYears(login) {
-  const data = await graphql(
-    `query($login: String!) {
-      user(login: $login) {
-        contributionsCollection { contributionYears }
-      }
-    }`,
-    { login }
-  );
-  return data.user?.contributionsCollection?.contributionYears || [];
+async function fetchContributionCalendar(username) {
+  const login = normalizeLogin(username);
+  const key = `cal:${login.toLowerCase()}`;
+  return cachedFetch(key, () => loadContributionCalendar(login));
 }
 
-async function fetchStatsGraphQL(username) {
-  const years = await fetchYears(username);
-  const yearFragments = years
-    .map(
-      (year) => `
-      y${year}: contributionsCollection(from: "${year}-01-01T00:00:00Z", to: "${year}-12-31T23:59:59Z") {
-        totalCommitContributions
-        restrictedContributionsCount
-        totalPullRequestReviewContributions
-      }`
-    )
-    .join("\n");
+// ---------------------------------------------------------------------------
+// Owned repositories / top languages
+// ---------------------------------------------------------------------------
 
-  const data = await graphql(
-    `query($login: String!) {
-      user(login: $login) {
+const OWNED_REPOS_QUERY = `query($login: String!, $cursor: String) {
+  user(login: $login) {
+    repositories(
+      first: 100
+      after: $cursor
+      ownerAffiliations: OWNER
+      orderBy: { field: STARGAZERS, direction: DESC }
+      isFork: false
+    ) {
+      totalCount
+      nodes {
         name
-        login
-        avatarUrl
-        url
-        followers { totalCount }
-        pullRequests { totalCount }
-        mergedPullRequests: pullRequests(states: MERGED) { totalCount }
-        closedPullRequests: pullRequests(states: CLOSED) { totalCount }
-        openIssues: issues(states: OPEN) { totalCount }
-        closedIssues: issues(states: CLOSED) { totalCount }
-        repositories(
-          first: 100
-          ownerAffiliations: OWNER
-          orderBy: { field: STARGAZERS, direction: DESC }
-          isFork: false
-        ) {
-          totalCount
-          nodes {
-            name
-            stargazerCount
-            primaryLanguage { name color }
-            languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
-              edges { size node { name color } }
+        stargazerCount
+        languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
+          edges {
+            size
+            node {
+              name
+              color
             }
           }
-          pageInfo { hasNextPage endCursor }
         }
-        ${yearFragments}
       }
-    }`,
-    { login: username }
-  );
-
-  const user = data.user;
-  if (!user) {
-    const err = new Error(`User "${username}" not found`);
-    err.status = 404;
-    throw err;
-  }
-
-  // All-time window: sum each contribution year. Use commit contributions only —
-  // restrictedContributionsCount mixes private activity types and is not commit-pure.
-  let totalCommits = 0;
-  let graphqlReviews = 0;
-  for (const year of years) {
-    const block = user[`y${year}`];
-    if (!block) continue;
-    totalCommits += block.totalCommitContributions || 0;
-    graphqlReviews += block.totalPullRequestReviewContributions || 0;
-  }
-
-  // Prefer search for all-time reviews + contributed-to (GraphQL contrib list is "recent" only).
-  let totalReviews = graphqlReviews;
-  let contributedTo = 0;
-  let reviewsSource = "graphql-contributions";
-  let contribSource = "unavailable";
-  try {
-    const collab = await fetchCollaborationStats(username);
-    totalReviews = collab.totalReviews;
-    contributedTo = collab.contributedTo;
-    reviewsSource = collab.reviewsSource;
-    contribSource = collab.contribSource;
-  } catch {
-    totalReviews = graphqlReviews;
-    reviewsSource = "graphql-contributions";
-  }
-
-  let totalStars = 0;
-  const langBytes = {};
-  for (const repo of user.repositories.nodes || []) {
-    totalStars += repo.stargazerCount || 0;
-    for (const edge of repo.languages?.edges || []) {
-      const name = edge.node.name;
-      langBytes[name] = langBytes[name] || { name, color: edge.node.color, bytes: 0 };
-      langBytes[name].bytes += edge.size;
-    }
-  }
-
-  // Paginate remaining owned repos for stars/languages if needed (cap pages)
-  let cursor = user.repositories.pageInfo?.endCursor;
-  let hasNext = user.repositories.pageInfo?.hasNextPage;
-  let pages = 0;
-  while (hasNext && pages < 5) {
-    const page = await graphql(
-      `query($login: String!, $cursor: String!) {
-        user(login: $login) {
-          repositories(
-            first: 100
-            after: $cursor
-            ownerAffiliations: OWNER
-            orderBy: { field: STARGAZERS, direction: DESC }
-            isFork: false
-          ) {
-            nodes {
-              stargazerCount
-              languages(first: 10, orderBy: { field: SIZE, direction: DESC }) {
-                edges { size node { name color } }
-              }
-            }
-            pageInfo { hasNextPage endCursor }
-          }
-        }
-      }`,
-      { login: username, cursor }
-    );
-    const repos = page.user.repositories;
-    for (const repo of repos.nodes || []) {
-      totalStars += repo.stargazerCount || 0;
-      for (const edge of repo.languages?.edges || []) {
-        const name = edge.node.name;
-        langBytes[name] = langBytes[name] || {
-          name,
-          color: edge.node.color,
-          bytes: 0,
-        };
-        langBytes[name].bytes += edge.size;
+      pageInfo {
+        hasNextPage
+        endCursor
       }
     }
-    hasNext = repos.pageInfo.hasNextPage;
-    cursor = repos.pageInfo.endCursor;
-    pages += 1;
   }
+}`;
 
+const LANG_COLORS = {
+  JavaScript: "#f1e05a",
+  TypeScript: "#3178c6",
+  Python: "#3572A5",
+  Go: "#00ADD8",
+  Rust: "#dea584",
+  Java: "#b07219",
+  "C++": "#f34b7d",
+  C: "#555555",
+  Ruby: "#701516",
+  PHP: "#4F5D95",
+  Swift: "#F05138",
+  Kotlin: "#A97BFF",
+  Shell: "#89e051",
+  HTML: "#e34c26",
+  CSS: "#563d7c",
+};
+
+function addLanguageBytes(langBytes, edge) {
+  const name = edge?.node?.name;
+  if (!name) return;
+  langBytes[name] = langBytes[name] || {
+    name,
+    color: edge.node.color,
+    bytes: 0,
+  };
+  langBytes[name].bytes += edge.size || 0;
+}
+
+function topLanguagesFromBytes(langBytes) {
   const languages = Object.values(langBytes)
     .sort((a, b) => b.bytes - a.bytes)
     .slice(0, 10);
-
   const totalLangBytes = languages.reduce((s, l) => s + l.bytes, 0) || 1;
-  const topLanguages = languages.map((l) => ({
+  return languages.map((l) => ({
     name: l.name,
     color: l.color || "#8b949e",
     bytes: l.bytes,
     percent: Math.round((l.bytes / totalLangBytes) * 1000) / 10,
   }));
+}
+
+async function loadOwnedReposGraphQL(login, { maxPages = 1 } = {}) {
+  let totalStars = 0;
+  let publicRepos = 0;
+  let cursor = null;
+  const langBytes = {};
+
+  // Embed cards default to one fast page; dashboard/full stats use up to 5.
+  for (let page = 0; page < maxPages; page += 1) {
+    const data = await graphql(OWNED_REPOS_QUERY, { login, cursor });
+    const user = data.user;
+    if (!user) throw userNotFoundError(login);
+    const repos = user.repositories;
+    if (!repos) throw new Error("GitHub GraphQL returned no repositories");
+    if (page === 0) publicRepos = repos.totalCount || 0;
+
+    for (const repo of repos.nodes || []) {
+      totalStars += repo.stargazerCount || 0;
+      for (const edge of repo.languages?.edges || []) {
+        addLanguageBytes(langBytes, edge);
+      }
+    }
+
+    if (!repos.pageInfo?.hasNextPage) break;
+    cursor = repos.pageInfo.endCursor;
+    if (!cursor) break;
+  }
 
   return {
-    name: user.name || user.login,
-    login: user.login,
-    avatarUrl: user.avatarUrl,
-    url: user.url,
     totalStars,
-    totalCommits,
-    totalPRs: user.pullRequests.totalCount,
-    mergedPRs: user.mergedPullRequests.totalCount,
-    closedPRs: user.closedPullRequests.totalCount,
-    openIssues: user.openIssues.totalCount,
-    closedIssues: user.closedIssues.totalCount,
-    totalIssues: user.openIssues.totalCount + user.closedIssues.totalCount,
-    totalReviews,
-    contributedTo,
-    followers: user.followers.totalCount,
-    publicRepos: user.repositories.totalCount,
-    topLanguages,
-    commitsWindow: "all-time",
-    commitsSource: "graphql-contributions",
-    reviewsSource,
-    contribSource,
-    source: "graphql",
+    publicRepos,
+    topLanguages: topLanguagesFromBytes(langBytes),
   };
 }
 
-async function searchCount(query) {
+async function loadOwnedReposREST(login) {
+  const encoded = encodeURIComponent(login);
+  const fetchPage = (page) =>
+    ghFetch(
+      `${GITHUB_API}/users/${encoded}/repos?per_page=100&page=${page}&type=owner&sort=updated`
+    );
+
+  const first = await fetchPage(1);
+  const repos = Array.isArray(first) ? [...first] : [];
+  if (repos.length >= 100) {
+    // Pages 2..5 are independent once page 1 is full, so fetch them together.
+    // A transient failure on a later page keeps the pages collected so far.
+    const settled = await Promise.allSettled(
+      [2, 3, 4, 5].map((page) => fetchPage(page))
+    );
+    for (const outcome of settled) {
+      if (outcome.status === "rejected") break;
+      const batch = outcome.value;
+      if (!Array.isArray(batch) || batch.length === 0) break;
+      repos.push(...batch);
+      if (batch.length < 100) break;
+    }
+  }
+
+  const owned = repos.filter((r) => !r.fork);
+  let totalStars = 0;
+  const langCount = {};
+  for (const repo of owned) {
+    totalStars += repo.stargazers_count || 0;
+    if (repo.language) {
+      langCount[repo.language] = (langCount[repo.language] || 0) + 1;
+    }
+  }
+
+  const totalLang = Object.values(langCount).reduce((a, b) => a + b, 0) || 1;
+  const topLanguages = Object.entries(langCount)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([name, count]) => ({
+      name,
+      color: LANG_COLORS[name] || "#8b949e",
+      bytes: count,
+      percent: Math.round((count / totalLang) * 1000) / 10,
+    }));
+
+  return {
+    totalStars,
+    publicRepos: owned.length,
+    topLanguages,
+  };
+}
+
+async function loadOwnedRepos(login, { preferRest = false, maxPages = 1 } = {}) {
+  if (!preferRest && getToken()) {
+    try {
+      return await loadOwnedReposGraphQL(login, { maxPages });
+    } catch (err) {
+      if (err.status === 404) throw err;
+      // Fall back to public REST on bad token / GraphQL failure.
+    }
+  }
+  return loadOwnedReposREST(login);
+}
+
+function getOwnedRepos(login, options = {}) {
+  const { maxPages = 1 } = options;
+  const key =
+    maxPages > 1
+      ? `repos:${login.toLowerCase()}:full`
+      : `repos:${login.toLowerCase()}`;
+  return cachedFetch(key, () => loadOwnedRepos(login, options));
+}
+
+async function fetchOwnedRepos(username) {
+  const login = normalizeLogin(username);
+  return getOwnedRepos(login);
+}
+
+async function fetchTopLanguages(username) {
+  const login = normalizeLogin(username);
+  const repos = await getOwnedRepos(login);
+  return { topLanguages: repos.topLanguages };
+}
+
+// ---------------------------------------------------------------------------
+// Collaboration stats (search API, short timeout budget)
+// ---------------------------------------------------------------------------
+
+async function searchCount(query, options = {}) {
   const data = await ghFetch(
-    `${GITHUB_API}/search/issues?q=${encodeURIComponent(query)}&per_page=1`
+    `${GITHUB_API}/search/issues?q=${encodeURIComponent(query)}&per_page=1`,
+    options
   );
   return data.total_count || 0;
 }
@@ -474,11 +569,12 @@ function repoFullNameFromIssue(item) {
   return m ? m[1] : "";
 }
 
-async function searchIssueRepoNames(query, { maxPages = 2 } = {}) {
+async function searchIssueRepoNames(query, { maxPages = 2, signal } = {}) {
   const repos = new Set();
   for (let page = 1; page <= maxPages; page++) {
     const data = await ghFetch(
-      `${GITHUB_API}/search/issues?q=${encodeURIComponent(query)}&per_page=100&page=${page}`
+      `${GITHUB_API}/search/issues?q=${encodeURIComponent(query)}&per_page=100&page=${page}`,
+      { signal }
     );
     const items = data.items || [];
     for (const item of items) {
@@ -490,11 +586,12 @@ async function searchIssueRepoNames(query, { maxPages = 2 } = {}) {
   return repos;
 }
 
-async function searchCommitRepoNames(query, { maxPages = 2 } = {}) {
+async function searchCommitRepoNames(query, { maxPages = 2, signal } = {}) {
   const repos = new Set();
   for (let page = 1; page <= maxPages; page++) {
     const data = await ghFetch(
-      `${GITHUB_API}/search/commits?q=${encodeURIComponent(query)}&per_page=100&page=${page}`
+      `${GITHUB_API}/search/commits?q=${encodeURIComponent(query)}&per_page=100&page=${page}`,
+      { signal }
     );
     const items = data.items || [];
     for (const item of items) {
@@ -512,7 +609,7 @@ async function searchCommitRepoNames(query, { maxPages = 2 } = {}) {
  * Contributed to = distinct repos the user does not own with public commits,
  * authored issues/PRs, or comments.
  */
-async function fetchCollaborationStats(username) {
+async function fetchCollaborationStats(username, { signal } = {}) {
   const [
     totalReviews,
     prRepos,
@@ -520,11 +617,15 @@ async function fetchCollaborationStats(username) {
     commentRepos,
     commitRepos,
   ] = await Promise.all([
-    searchCount(`type:pr reviewed-by:${username}`),
-    searchIssueRepoNames(`author:${username} type:pr -user:${username}`),
-    searchIssueRepoNames(`author:${username} type:issue -user:${username}`),
-    searchIssueRepoNames(`commenter:${username} -user:${username}`),
-    searchCommitRepoNames(`author:${username} -user:${username}`),
+    searchCount(`type:pr reviewed-by:${username}`, { signal }),
+    searchIssueRepoNames(`author:${username} type:pr -user:${username}`, {
+      signal,
+    }),
+    searchIssueRepoNames(`author:${username} type:issue -user:${username}`, {
+      signal,
+    }),
+    searchIssueRepoNames(`commenter:${username} -user:${username}`, { signal }),
+    searchCommitRepoNames(`author:${username} -user:${username}`, { signal }),
   ]);
 
   const repos = new Set([
@@ -542,157 +643,258 @@ async function fetchCollaborationStats(username) {
   };
 }
 
-async function fetchStatsREST(username) {
-  let user;
+/**
+ * Give collaboration stats a short wall-clock budget; on failure or timeout
+ * callers fall back to GraphQL contribution counts.
+ */
+async function fetchCollaborationWithBudget(
+  username,
+  budgetMs = COLLAB_TIMEOUT_MS
+) {
+  const controller = new AbortController();
+  let timer;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      try {
+        controller.abort();
+      } catch {
+        /* ignore */
+      }
+      const err = new Error(
+        `Collaboration stats timed out after ${budgetMs}ms`
+      );
+      err.code = "ETIMEDOUT";
+      err.status = 504;
+      reject(err);
+    }, budgetMs);
+  });
+
   try {
-    user = await ghFetch(`${GITHUB_API}/users/${username}`);
+    const result = await Promise.race([
+      fetchCollaborationStats(username, { signal: controller.signal }),
+      timeoutPromise,
+    ]);
+    return { ok: true, ...result };
   } catch (err) {
-    if (err.status === 404) {
-      const notFound = new Error(`User "${username}" not found`);
-      notFound.status = 404;
-      throw notFound;
-    }
-    throw err;
+    return { ok: false, error: err };
+  } finally {
+    clearTimeout(timer);
   }
-  if (!user?.login) {
-    const err = new Error(`User "${username}" not found`);
-    err.status = 404;
-    throw err;
-  }
+}
 
-  const repos = [];
-  for (let page = 1; page <= 5; page++) {
-    const batch = await ghFetch(
-      `${GITHUB_API}/users/${username}/repos?per_page=100&page=${page}&type=owner&sort=updated`
-    );
-    if (!Array.isArray(batch) || batch.length === 0) break;
-    repos.push(...batch);
-    if (batch.length < 100) break;
-  }
+// ---------------------------------------------------------------------------
+// Core stats (profile, contributions, repos, collaboration) + rank
+// ---------------------------------------------------------------------------
 
-  const owned = repos.filter((r) => !r.fork);
-  let totalStars = 0;
-  const langCount = {};
-  for (const repo of owned) {
-    totalStars += repo.stargazers_count || 0;
-    if (repo.language) {
-      langCount[repo.language] = (langCount[repo.language] || 0) + 1;
+const PROFILE_YEARS_QUERY = `query($login: String!) {
+  user(login: $login) {
+    name
+    login
+    avatarUrl
+    url
+    followers { totalCount }
+    pullRequests { totalCount }
+    mergedPullRequests: pullRequests(states: MERGED) { totalCount }
+    closedPullRequests: pullRequests(states: CLOSED) { totalCount }
+    openIssues: issues(states: OPEN) { totalCount }
+    closedIssues: issues(states: CLOSED) { totalCount }
+    contributionsCollection {
+      contributionYears
     }
   }
+}`;
 
-  const totalLang = Object.values(langCount).reduce((a, b) => a + b, 0) || 1;
-  const COLORS = {
-    JavaScript: "#f1e05a",
-    TypeScript: "#3178c6",
-    Python: "#3572A5",
-    Go: "#00ADD8",
-    Rust: "#dea584",
-    Java: "#b07219",
-    "C++": "#f34b7d",
-    C: "#555555",
-    Ruby: "#701516",
-    PHP: "#4F5D95",
-    Swift: "#F05138",
-    Kotlin: "#A97BFF",
-    Shell: "#89e051",
-    HTML: "#e34c26",
-    CSS: "#563d7c",
+function buildYearsQuery(years) {
+  const fragments = years
+    .map(
+      (year) => `y${year}: contributionsCollection(from: "${year}-01-01T00:00:00Z", to: "${year}-12-31T23:59:59Z") {
+        totalCommitContributions
+        restrictedContributionsCount
+        totalPullRequestReviewContributions
+      }`
+    )
+    .join("\n");
+  return `query($login: String!) {
+    user(login: $login) {
+      ${fragments}
+    }
+  }`;
+}
+
+async function loadCoreGraphQL(username, { maxPages = 1 } = {}) {
+  // Kick off independence work first: collaboration and repo pagination.
+  const collabPromise = fetchCollaborationWithBudget(username);
+  const reposPromise = getOwnedRepos(username, { maxPages });
+  // Prevent unhandled rejection if the profile query fails before Promise.all.
+  reposPromise.catch(() => {});
+
+  const profileData = await graphql(PROFILE_YEARS_QUERY, { login: username });
+  const user = profileData.user;
+  if (!user) throw userNotFoundError(username);
+
+  const years = (user.contributionsCollection?.contributionYears || [])
+    .map((y) => Number(y))
+    .filter((y) => Number.isInteger(y));
+
+  // Once contribution years are known, fetch their totals while repo
+  // pagination and collaboration stats are still in flight.
+  const yearsPromise = years.length
+    ? graphql(buildYearsQuery(years), { login: username })
+    : Promise.resolve({ user: {} });
+
+  const [yearsData, repos, collab] = await Promise.all([
+    yearsPromise,
+    reposPromise,
+    collabPromise,
+  ]);
+
+  // All-time window: sum each contribution year. Use commit contributions only —
+  // restrictedContributionsCount mixes private activity types and is not commit-pure.
+  let totalCommits = 0;
+  let graphqlReviews = 0;
+  for (const year of years) {
+    const block = yearsData?.user?.[`y${year}`];
+    if (!block) continue;
+    totalCommits += block.totalCommitContributions || 0;
+    graphqlReviews += block.totalPullRequestReviewContributions || 0;
+  }
+
+  const collabOk = Boolean(collab?.ok);
+  const totalReviews = collabOk ? collab.totalReviews : graphqlReviews;
+  const contributedTo = collabOk ? collab.contributedTo : null;
+  const reviewsSource = collabOk
+    ? collab.reviewsSource
+    : "graphql-contributions";
+  const contribSource = collabOk ? collab.contribSource : "unavailable";
+
+  return {
+    name: user.name || user.login,
+    login: user.login || username,
+    avatarUrl: user.avatarUrl,
+    url: user.url,
+    totalStars: repos.totalStars,
+    totalCommits,
+    totalPRs: user.pullRequests?.totalCount || 0,
+    mergedPRs: user.mergedPullRequests?.totalCount || 0,
+    closedPRs: user.closedPullRequests?.totalCount || 0,
+    openIssues: user.openIssues?.totalCount || 0,
+    closedIssues: user.closedIssues?.totalCount || 0,
+    totalIssues:
+      (user.openIssues?.totalCount || 0) +
+      (user.closedIssues?.totalCount || 0),
+    totalReviews,
+    contributedTo,
+    followers: user.followers?.totalCount || 0,
+    publicRepos: repos.publicRepos,
+    topLanguages: repos.topLanguages,
+    commitsWindow: "all-time",
+    commitsSource: "graphql-contributions",
+    reviewsSource,
+    contribSource,
+    source: "graphql",
+    ...(collabOk ? {} : { partial: true }),
   };
+}
 
-  const topLanguages = Object.entries(langCount)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 8)
-    .map(([name, count]) => ({
-      name,
-      color: COLORS[name] || "#8b949e",
-      bytes: count,
-      percent: Math.round((count / totalLang) * 1000) / 10,
-    }));
+async function loadCommitCountREST(username) {
+  // Commits: search API is all-time (indexed public commits). Public PushEvent
+  // payloads often omit commits/size now, so events are a last-resort fallback only.
+  try {
+    const totalCommits = await searchCommitCount(username);
+    return { totalCommits, commitsSource: "search" };
+  } catch {
+    try {
+      const events = await ghFetch(
+        `${GITHUB_API}/users/${encodeURIComponent(username)}/events/public?per_page=100`
+      );
+      return {
+        totalCommits: countCommitsFromPushEvents(events),
+        commitsSource: "events-recent",
+      };
+    } catch {
+      return { totalCommits: 0, commitsSource: "unavailable" };
+    }
+  }
+}
 
-  const [
-    totalPRs,
-    mergedPRs,
-    closedIssues,
-    openIssues,
-    collab,
-  ] = await Promise.all([
+async function loadCoreREST(username) {
+  // Start all independent GitHub calls before awaiting anything.
+  const collabPromise = fetchCollaborationWithBudget(username);
+  const userPromise = ghFetch(
+    `${GITHUB_API}/users/${encodeURIComponent(username)}`
+  );
+  const reposPromise = getOwnedRepos(username, { preferRest: true });
+  const countsPromise = Promise.all([
     searchCount(`author:${username} type:pr`),
     searchCount(`author:${username} type:pr is:merged`),
     searchCount(`author:${username} type:issue is:closed`),
     searchCount(`author:${username} type:issue is:open`),
-    fetchCollaborationStats(username).catch(() => ({
-      totalReviews: 0,
-      contributedTo: 0,
-      reviewsSource: "unavailable",
-      contribSource: "unavailable",
-    })),
   ]);
+  const commitPromise = loadCommitCountREST(username);
 
-  // Commits: search API is all-time (indexed public commits). Public PushEvent
-  // payloads often omit commits/size now, so events are a last-resort fallback only.
-  let totalCommits = 0;
-  let commitsSource = "unavailable";
+  let user;
+  let repos;
+  let counts;
+  let commitResult;
+  let collab;
   try {
-    totalCommits = await searchCommitCount(username);
-    commitsSource = "search";
-  } catch {
-    try {
-      const events = await ghFetch(
-        `${GITHUB_API}/users/${username}/events/public?per_page=100`
-      );
-      totalCommits = countCommitsFromPushEvents(events);
-      commitsSource = "events-recent";
-    } catch {
-      /* leave zero */
-    }
+    [user, repos, counts, commitResult, collab] = await Promise.all([
+      userPromise,
+      reposPromise,
+      countsPromise,
+      commitPromise,
+      collabPromise,
+    ]);
+  } catch (err) {
+    if (err.status === 404) throw userNotFoundError(username);
+    throw err;
   }
+  if (!user?.login) throw userNotFoundError(username);
+
+  const [totalPRs, mergedPRs, closedIssues, openIssues] = counts;
+  const collabOk = Boolean(collab?.ok);
 
   return {
     name: user.name || user.login,
     login: user.login,
     avatarUrl: user.avatar_url,
     url: user.html_url,
-    totalStars,
-    totalCommits,
+    totalStars: repos.totalStars,
+    totalCommits: commitResult.totalCommits,
     totalPRs,
     mergedPRs,
     closedPRs: Math.max(0, totalPRs - mergedPRs),
     openIssues,
     closedIssues,
     totalIssues: openIssues + closedIssues,
-    totalReviews: collab.totalReviews,
-    contributedTo: collab.contributedTo,
+    totalReviews: collabOk ? collab.totalReviews : 0,
+    contributedTo: collabOk ? collab.contributedTo : null,
     followers: user.followers || 0,
-    publicRepos: user.public_repos || owned.length,
-    topLanguages,
+    publicRepos: user.public_repos || repos.publicRepos,
+    topLanguages: repos.topLanguages,
     commitsWindow: "all-time",
-    commitsSource,
-    reviewsSource: collab.reviewsSource,
-    contribSource: collab.contribSource,
+    commitsSource: commitResult.commitsSource,
+    reviewsSource: collabOk ? collab.reviewsSource : "unavailable",
+    contribSource: collabOk ? collab.contribSource : "unavailable",
     source: "rest",
     partial: true,
-    note:
-      "Public REST stats: commits/reviews/contributed-to use GitHub search (all-time, public/indexed). Set GITHUB_TOKEN for GraphQL contribution commits and higher rate limits.",
+    note: "Public REST stats: commits/reviews/contributed-to use GitHub search (all-time, public/indexed). Set GITHUB_TOKEN for GraphQL contribution commits and higher rate limits.",
   };
 }
 
-/**
- * @param {string} login normalized GitHub login
- * @returns {Promise<object>}
- */
-async function loadUserStats(login) {
+async function loadCoreStats(login, { maxPages = 1 } = {}) {
   let stats;
   if (getToken()) {
     try {
-      stats = await fetchStatsGraphQL(login);
+      stats = await loadCoreGraphQL(login, { maxPages });
     } catch (err) {
       if (err.status === 404) throw err;
       // Fall back to REST if GraphQL fails (bad token, rate limit, scope, etc.)
-      stats = await fetchStatsREST(login);
+      stats = await loadCoreREST(login);
       stats.fallbackReason = err.message;
     }
   } else {
-    stats = await fetchStatsREST(login);
+    stats = await loadCoreREST(login);
   }
 
   const { calculateRank } = require("./rank");
@@ -704,22 +906,39 @@ async function loadUserStats(login) {
     stars: stats.totalStars,
     followers: stats.followers,
   });
+  return stats;
+}
 
-  const {
-    buildRecentActivity,
-    buildVisualizations,
-    buildFunnel,
-    buildSignals,
-    buildMilestones,
-  } = require("./insights");
+async function fetchCoreStats(username, options = {}) {
+  const login = normalizeLogin(username);
+  const full = Boolean(options.full);
+  const maxPages = full ? 5 : 1;
+  const key = full
+    ? `core:${login.toLowerCase()}:full`
+    : `core:${login.toLowerCase()}`;
+  return cachedFetch(key, () => loadCoreStats(login, { maxPages }));
+}
 
-  try {
-    const calendar = await fetchContributionCalendar(login);
+// ---------------------------------------------------------------------------
+// Full stats (core + calendar + derived insights) for /api/json & milestones
+// ---------------------------------------------------------------------------
+
+async function loadUserStats(login) {
+  const [core, calendarResult] = await Promise.all([
+    fetchCoreStats(login, { full: true }),
+    fetchContributionCalendar(login)
+      .then((cal) => ({ ok: true, cal }))
+      .catch((err) => ({ ok: false, err })),
+  ]);
+
+  const stats = { ...core };
+  if (calendarResult.ok) {
+    const calendar = calendarResult.cal;
     stats.calendar = calendar.days;
     stats.yearContributions = calendar.total;
     stats.streak = calendar.streak;
     stats.calendarSource = calendar.source;
-  } catch (err) {
+  } else {
     stats.calendar = [];
     stats.yearContributions = 0;
     stats.streak = {
@@ -731,8 +950,16 @@ async function loadUserStats(login) {
       longestStart: null,
       longestEnd: null,
     };
-    stats.calendarError = err.message;
+    stats.calendarError = calendarResult.err.message;
   }
+
+  const {
+    buildRecentActivity,
+    buildVisualizations,
+    buildFunnel,
+    buildSignals,
+    buildMilestones,
+  } = require("./insights");
 
   stats.recent = buildRecentActivity(stats.calendar || []);
   stats.viz = buildVisualizations(stats.calendar || []);
@@ -744,7 +971,6 @@ async function loadUserStats(login) {
     value: p.metric,
   }));
 
-  cacheSet(`stats:${login.toLowerCase()}`, stats);
   return stats;
 }
 
@@ -753,16 +979,9 @@ async function loadUserStats(login) {
  * @returns {Promise<object>}
  */
 async function fetchUserStats(username) {
-  const login = String(username || "")
-    .trim()
-    .replace(/^@/, "");
-  if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$/.test(login)) {
-    const err = new Error("Invalid GitHub username");
-    err.status = 400;
-    throw err;
-  }
-
+  const login = normalizeLogin(username);
   const key = `stats:${login.toLowerCase()}`;
+
   const cached = cacheGet(key);
   if (cached) return { ...cached, cached: true };
 
@@ -771,9 +990,13 @@ async function fetchUserStats(username) {
   const stale = cacheGetStale(key);
   if (stale) {
     if (!inFlight.has(key)) {
-      const refresh = loadUserStats(login)
-        .then((fresh) => cacheSet(key, fresh))
-        .catch(() => {})
+      const refresh = Promise.resolve()
+        .then(() => loadUserStats(login))
+        .then((fresh) => {
+          cacheSet(key, fresh);
+          return fresh;
+        })
+        .catch(() => null)
         .finally(() => inFlight.delete(key));
       inFlight.set(key, refresh);
     }
@@ -783,9 +1006,13 @@ async function fetchUserStats(username) {
   const pending = inFlight.get(key);
   if (pending) return pending;
 
-  const work = loadUserStats(login).finally(() => {
-    inFlight.delete(key);
-  });
+  const work = Promise.resolve()
+    .then(() => loadUserStats(login))
+    .then((fresh) => {
+      cacheSet(key, fresh);
+      return fresh;
+    })
+    .finally(() => inFlight.delete(key));
   inFlight.set(key, work);
   return work;
 }
@@ -793,6 +1020,12 @@ async function fetchUserStats(username) {
 function clearCache() {
   cache.clear();
   inFlight.clear();
+  tokenRevoked = false;
+  clockOffsetMs = 0;
+}
+
+function advanceTimeForTests(ms) {
+  clockOffsetMs += Number(ms) || 0;
 }
 
 function isTokenActive() {
@@ -801,6 +1034,9 @@ function isTokenActive() {
 
 module.exports = {
   fetchUserStats,
+  fetchCoreStats,
+  fetchTopLanguages,
+  fetchOwnedRepos,
   fetchContributionCalendar,
   clearCache,
   getToken,
@@ -809,4 +1045,5 @@ module.exports = {
   countCommitsFromPushEvents,
   buildCommitSearchQuery,
   repoFullNameFromIssue,
+  advanceTimeForTests,
 };

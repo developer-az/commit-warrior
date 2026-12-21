@@ -32,7 +32,15 @@ try {
   /* ignore */
 }
 
-const { fetchUserStats, getToken, isTokenActive } = require("./src/github");
+const {
+  fetchUserStats,
+  fetchCoreStats,
+  fetchTopLanguages,
+  fetchContributionCalendar,
+  getToken,
+  isTokenActive,
+} = require("./src/github");
+const { buildVisualizations } = require("./src/insights");
 const { renderStatsCard } = require("./src/cards/stats");
 const { renderLanguagesCard } = require("./src/cards/languages");
 const { renderStreakCard } = require("./src/cards/streak");
@@ -46,11 +54,23 @@ const PORT = Number(process.env.PORT) || 3000;
 app.disable("x-powered-by");
 app.use(express.json());
 
-// Cache headers for README image embeds (GitHub CDN friendly)
-function svgHeaders(res, seconds = 1800) {
+const SVG_CACHE_SECONDS = 1800;
+const PARTIAL_CACHE_SECONDS = 120;
+
+// Cache headers for README image embeds (GitHub Camo / Vercel edge friendly)
+function svgHeaders(res, maxAge = SVG_CACHE_SECONDS) {
   res.set({
     "Content-Type": "image/svg+xml; charset=utf-8",
-    "Cache-Control": `public, max-age=${seconds}`,
+    "Cache-Control": `public, max-age=${maxAge}, s-maxage=${maxAge}, stale-while-revalidate=86400, stale-if-error=86400`,
+    "Access-Control-Allow-Origin": "*",
+  });
+}
+
+// Never let Camo/CDNs cache error cards as broken images.
+function svgErrorHeaders(res) {
+  res.set({
+    "Content-Type": "image/svg+xml; charset=utf-8",
+    "Cache-Control": "no-store",
     "Access-Control-Allow-Origin": "*",
   });
 }
@@ -68,104 +88,121 @@ function errorSvg(message, status = 400) {
 </svg>`;
 }
 
+function missingUsername(res) {
+  svgErrorHeaders(res);
+  return res.status(400).send(errorSvg("Missing ?username= parameter"));
+}
+
 async function handleStats(req, res) {
   const username = req.query.username;
-  if (!username) {
-    svgHeaders(res, 60);
-    return res.status(400).send(errorSvg("Missing ?username= parameter"));
-  }
+  if (!username) return missingUsername(res);
   try {
-    const stats = await fetchUserStats(username);
-    svgHeaders(res);
+    const stats = await fetchCoreStats(username);
+    svgHeaders(res, stats.partial ? PARTIAL_CACHE_SECONDS : SVG_CACHE_SECONDS);
     res.send(renderStatsCard(stats, req.query));
   } catch (err) {
     const status = err.status || 500;
-    svgHeaders(res, 60);
+    svgErrorHeaders(res);
     res.status(status).send(errorSvg(err.message || "Failed to load stats", status));
   }
 }
 
 async function handleLanguages(req, res) {
   const username = req.query.username;
-  if (!username) {
-    svgHeaders(res, 60);
-    return res.status(400).send(errorSvg("Missing ?username= parameter"));
-  }
+  if (!username) return missingUsername(res);
   try {
-    const stats = await fetchUserStats(username);
+    const { topLanguages } = await fetchTopLanguages(username);
     svgHeaders(res);
-    res.send(renderLanguagesCard(stats, req.query));
+    res.send(renderLanguagesCard({ topLanguages }, req.query));
   } catch (err) {
     const status = err.status || 500;
-    svgHeaders(res, 60);
+    svgErrorHeaders(res);
     res.status(status).send(errorSvg(err.message || "Failed to load languages", status));
   }
 }
 
 async function handleStreak(req, res) {
   const username = req.query.username;
-  if (!username) {
-    svgHeaders(res, 60);
-    return res.status(400).send(errorSvg("Missing ?username= parameter"));
-  }
+  if (!username) return missingUsername(res);
   try {
-    const stats = await fetchUserStats(username);
+    const calendar = await fetchContributionCalendar(username);
     svgHeaders(res);
-    res.send(renderStreakCard(stats, req.query));
+    res.send(
+      renderStreakCard(
+        {
+          name: calendar.name,
+          login: calendar.login,
+          streak: calendar.streak,
+          yearContributions: calendar.total,
+        },
+        req.query
+      )
+    );
   } catch (err) {
     const status = err.status || 500;
-    svgHeaders(res, 60);
+    svgErrorHeaders(res);
     res.status(status).send(errorSvg(err.message || "Failed to load streak", status));
   }
 }
 
 async function handleGraph(req, res) {
   const username = req.query.username;
-  if (!username) {
-    svgHeaders(res, 60);
-    return res.status(400).send(errorSvg("Missing ?username= parameter"));
-  }
+  if (!username) return missingUsername(res);
   try {
-    const stats = await fetchUserStats(username);
+    const calendar = await fetchContributionCalendar(username);
     svgHeaders(res);
-    res.send(renderGraphCard(stats, req.query));
+    res.send(
+      renderGraphCard(
+        {
+          name: calendar.name,
+          login: calendar.login,
+          calendar: calendar.days,
+          yearContributions: calendar.total,
+        },
+        req.query
+      )
+    );
   } catch (err) {
     const status = err.status || 500;
-    svgHeaders(res, 60);
+    svgErrorHeaders(res);
     res.status(status).send(errorSvg(err.message || "Failed to load graph", status));
   }
 }
 
 async function handleActivity(req, res) {
   const username = req.query.username;
-  if (!username) {
-    svgHeaders(res, 60);
-    return res.status(400).send(errorSvg("Missing ?username= parameter"));
-  }
+  if (!username) return missingUsername(res);
   try {
-    const stats = await fetchUserStats(username);
+    const calendar = await fetchContributionCalendar(username);
+    const viz = buildVisualizations(calendar.days);
     svgHeaders(res);
-    res.send(renderActivityCard(stats, req.query));
+    res.send(
+      renderActivityCard(
+        {
+          name: calendar.name,
+          login: calendar.login,
+          viz,
+        },
+        req.query
+      )
+    );
   } catch (err) {
     const status = err.status || 500;
-    svgHeaders(res, 60);
+    svgErrorHeaders(res);
     res.status(status).send(errorSvg(err.message || "Failed to load activity", status));
   }
 }
 
 async function handleMilestones(req, res) {
   const username = req.query.username;
-  if (!username) {
-    svgHeaders(res, 60);
-    return res.status(400).send(errorSvg("Missing ?username= parameter"));
-  }
+  if (!username) return missingUsername(res);
   try {
     const stats = await fetchUserStats(username);
-    svgHeaders(res);
+    svgHeaders(res, stats.partial ? PARTIAL_CACHE_SECONDS : SVG_CACHE_SECONDS);
     res.send(renderMilestonesCard(stats, req.query));
   } catch (err) {
     const status = err.status || 500;
-    svgHeaders(res, 60);
+    svgErrorHeaders(res);
     res.status(status).send(
       errorSvg(err.message || "Failed to load milestones", status)
     );
@@ -186,6 +223,7 @@ app.get("/api/milestones", handleMilestones);
 app.get("/api/json", async (req, res) => {
   const username = req.query.username;
   if (!username) {
+    res.set("Cache-Control", "no-store");
     return res.status(400).json({ error: "Missing username" });
   }
   try {
@@ -199,6 +237,7 @@ app.get("/api/json", async (req, res) => {
       hasCalendar: Array.isArray(calendar) && calendar.length > 0,
     });
   } catch (err) {
+    res.set("Cache-Control", "no-store");
     res.status(err.status || 500).json({
       error: err.message || "Failed to load stats",
     });
