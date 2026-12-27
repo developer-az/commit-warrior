@@ -64,6 +64,32 @@ pub(crate) fn strip_caption(window: &tauri::Window) {
     }
 }
 
+/// When a window gains or loses focus, Windows paints its title bar, even over a window
+/// that has none: a white bar above the pet as soon as the widget opened. An lparam of
+/// -1 is the documented way to say that there is nothing to paint.
+#[cfg(target_os = "windows")]
+fn never_paint_title_bar(window: &tauri::Window) {
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::{
+        Shell::{DefSubclassProc, SetWindowSubclass},
+        WindowsAndMessaging::WM_NCACTIVATE,
+    };
+    unsafe extern "system" fn handle(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _: usize,
+        _: usize,
+    ) -> LRESULT {
+        let lparam = if message == WM_NCACTIVATE { LPARAM(-1) } else { lparam };
+        unsafe { DefSubclassProc(window, message, wparam, lparam) }
+    }
+    if let Ok(hwnd) = window.hwnd() {
+        let _ = unsafe { SetWindowSubclass(hwnd, Some(handle), 1, 0) };
+    }
+}
+
 #[cfg(target_os = "windows")]
 pub(crate) fn apply_widget_region(window: &tauri::Window) {
     if let Ok(hwnd) = window.hwnd() {
@@ -123,7 +149,7 @@ pub(crate) fn style_widget(window: &tauri::Window) {
 /// The child webview has explicit bounds and does not follow the window.
 /// Re-pin it to the window's outer size every time the shell is polished so a
 /// resize/focus cycle cannot leave it offset (which reads as square corners
-/// and a caption strip along the top of the card, or a bar above the pet).
+/// and a caption strip along the top of the card).
 #[cfg(not(target_os = "macos"))]
 fn pin_webview(window: &tauri::Window, view: &str) {
     if let Ok(size) = window.outer_size() {
@@ -612,6 +638,8 @@ fn build_web_pet(app: &tauri::App, pet_startup: PetStartup) -> tauri::Result<()>
         .skip_taskbar(true)
         .visible(false);
     let pet = pet_builder.build()?;
+    #[cfg(target_os = "windows")]
+    never_paint_title_bar(&pet);
 
     style_pet(&pet);
     let mut pet_webview = tauri::webview::WebviewBuilder::new(
