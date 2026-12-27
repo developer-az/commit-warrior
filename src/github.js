@@ -138,16 +138,26 @@ function cacheGetStale(key) {
 }
 
 function ttlForValue(value) {
-  return value && value.partial === true ? PARTIAL_CACHE_TTL_MS : CACHE_TTL_MS;
+  return value && (value.partial === true || value.missing) ? PARTIAL_CACHE_TTL_MS : CACHE_TTL_MS;
 }
 
+/**
+ * Stores a result and returns the one to show. A result with failed lookups
+ * (`missing`) never replaces a complete one; that is kept and retried soon.
+ */
 function cacheSet(key, value, ttlMs = ttlForValue(value)) {
   const now = nowMs();
+  const before = value?.missing && cacheGetStale(key);
+  if (before && !before.missing) {
+    cache.get(key).expires = now + ttlMs;
+    return before;
+  }
   cache.set(key, {
     value,
     expires: now + ttlMs,
     staleUntil: now + STALE_TTL_MS,
   });
+  return value;
 }
 
 /**
@@ -166,10 +176,7 @@ function cachedFetch(key, loader) {
     if (!inFlight.has(key)) {
       const refresh = Promise.resolve()
         .then(loader)
-        .then((fresh) => {
-          cacheSet(key, fresh);
-          return fresh;
-        })
+        .then((fresh) => cacheSet(key, fresh))
         .catch(() => null)
         .finally(() => inFlight.delete(key));
       inFlight.set(key, refresh);
@@ -182,10 +189,7 @@ function cachedFetch(key, loader) {
 
   const work = Promise.resolve()
     .then(loader)
-    .then((fresh) => {
-      cacheSet(key, fresh);
-      return fresh;
-    })
+    .then((fresh) => cacheSet(key, fresh))
     .finally(() => inFlight.delete(key));
   inFlight.set(key, work);
   return work;
@@ -212,27 +216,6 @@ function userNotFoundError(username) {
 }
 
 /**
- * Count commits from public PushEvents.
- * Prefer distinct_size/size — modern public event payloads often omit `commits`.
- * @param {Array<{ type?: string, payload?: object }>} events
- */
-function countCommitsFromPushEvents(events) {
-  let total = 0;
-  for (const event of events || []) {
-    if (event?.type !== "PushEvent") continue;
-    const payload = event.payload || {};
-    if (typeof payload.distinct_size === "number") {
-      total += payload.distinct_size;
-    } else if (typeof payload.size === "number") {
-      total += payload.size;
-    } else if (Array.isArray(payload.commits)) {
-      total += payload.commits.length;
-    }
-  }
-  return total;
-}
-
-/**
  * Build a commit-search query. Window is always author-date based when bounded.
  * Unbounded = all indexed public commits attributed to the user (typically default branches).
  * @param {string} username
@@ -247,13 +230,21 @@ function buildCommitSearchQuery(username, range = {}) {
   return q;
 }
 
+/** A search that gave up halfway may report 0; that says nothing. */
+function searchTotal(data) {
+  if (!data.total_count && (data.incomplete_results || data.total_count == null)) {
+    throw new Error("GitHub search gave no answer");
+  }
+  return data.total_count;
+}
+
 async function searchCommitCount(username, range, options = {}) {
   const q = buildCommitSearchQuery(username, range);
   const data = await ghFetch(
     `${GITHUB_API}/search/commits?q=${encodeURIComponent(q)}&per_page=1`,
     options
   );
-  return data.total_count || 0;
+  return searchTotal(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -474,6 +465,7 @@ async function loadOwnedReposREST(login) {
 
   const first = await fetchPage(1);
   const repos = Array.isArray(first) ? [...first] : [];
+  let missing;
   if (repos.length >= 100) {
     // Pages 2..5 are independent once page 1 is full, so fetch them together.
     // A transient failure on a later page keeps the pages collected so far.
@@ -481,7 +473,10 @@ async function loadOwnedReposREST(login) {
       [2, 3, 4, 5].map((page) => fetchPage(page))
     );
     for (const outcome of settled) {
-      if (outcome.status === "rejected") break;
+      if (outcome.status === "rejected") {
+        missing = ["stars"]; // shown, but too low for a rank
+        break;
+      }
       const batch = outcome.value;
       if (!Array.isArray(batch) || batch.length === 0) break;
       repos.push(...batch);
@@ -514,6 +509,7 @@ async function loadOwnedReposREST(login) {
     totalStars,
     publicRepos: owned.length,
     topLanguages,
+    ...(missing && { missing }),
   };
 }
 
@@ -558,7 +554,7 @@ async function searchCount(query, options = {}) {
     `${GITHUB_API}/search/issues?q=${encodeURIComponent(query)}&per_page=1`,
     options
   );
-  return data.total_count || 0;
+  return searchTotal(data);
 }
 
 /** owner/repo from issue/PR search item.repository_url */
@@ -609,28 +605,22 @@ async function searchCommitRepoNames(query, { maxPages = 2, signal } = {}) {
  * Contributed to = distinct repos the user does not own with public commits,
  * authored issues/PRs, or comments.
  */
-async function fetchCollaborationStats(username, { signal } = {}) {
+async function fetchCollaborationStats(username, { signal, reviews = true } = {}) {
   const [
     totalReviews,
-    prRepos,
-    issueRepos,
+    authoredRepos,
     commentRepos,
     commitRepos,
   ] = await Promise.all([
-    searchCount(`type:pr reviewed-by:${username}`, { signal }),
-    searchIssueRepoNames(`author:${username} type:pr -user:${username}`, {
-      signal,
-    }),
-    searchIssueRepoNames(`author:${username} type:issue -user:${username}`, {
-      signal,
-    }),
+    reviews ? searchCount(`type:pr reviewed-by:${username}`, { signal }) : null,
+    // Issues and pull requests in one search.
+    searchIssueRepoNames(`author:${username} -user:${username}`, { signal }),
     searchIssueRepoNames(`commenter:${username} -user:${username}`, { signal }),
     searchCommitRepoNames(`author:${username} -user:${username}`, { signal }),
   ]);
 
   const repos = new Set([
-    ...prRepos,
-    ...issueRepos,
+    ...authoredRepos,
     ...commentRepos,
     ...commitRepos,
   ]);
@@ -649,7 +639,7 @@ async function fetchCollaborationStats(username, { signal } = {}) {
  */
 async function fetchCollaborationWithBudget(
   username,
-  budgetMs = COLLAB_TIMEOUT_MS
+  { reviews = true, budgetMs = COLLAB_TIMEOUT_MS } = {}
 ) {
   const controller = new AbortController();
   let timer;
@@ -671,7 +661,7 @@ async function fetchCollaborationWithBudget(
 
   try {
     const result = await Promise.race([
-      fetchCollaborationStats(username, { signal: controller.signal }),
+      fetchCollaborationStats(username, { signal: controller.signal, reviews }),
       timeoutPromise,
     ]);
     return { ok: true, ...result };
@@ -796,30 +786,9 @@ async function loadCoreGraphQL(username, { maxPages = 1 } = {}) {
   };
 }
 
-async function loadCommitCountREST(username) {
-  // Commits: search API is all-time (indexed public commits). Public PushEvent
-  // payloads often omit commits/size now, so events are a last-resort fallback only.
-  try {
-    const totalCommits = await searchCommitCount(username);
-    return { totalCommits, commitsSource: "search" };
-  } catch {
-    try {
-      const events = await ghFetch(
-        `${GITHUB_API}/users/${encodeURIComponent(username)}/events/public?per_page=100`
-      );
-      return {
-        totalCommits: countCommitsFromPushEvents(events),
-        commitsSource: "events-recent",
-      };
-    } catch {
-      return { totalCommits: 0, commitsSource: "unavailable" };
-    }
-  }
-}
-
 async function loadCoreREST(username) {
-  // Start all independent GitHub calls before awaiting anything.
-  const collabPromise = fetchCollaborationWithBudget(username);
+  // Searches have a limit of 10 a minute without a token, so what the rank needs
+  // goes first and the contributed-to lookup, which may fail, goes last.
   const userPromise = ghFetch(
     `${GITHUB_API}/users/${encodeURIComponent(username)}`
   );
@@ -828,22 +797,25 @@ async function loadCoreREST(username) {
     searchCount(`author:${username} type:pr`),
     searchCount(`author:${username} type:pr is:merged`),
     searchCount(`author:${username} type:issue is:closed`),
-    searchCount(`author:${username} type:issue is:open`),
+    searchCount(`author:${username} type:issue`),
   ]);
-  const commitPromise = loadCommitCountREST(username);
+  // null, never 0, when GitHub refuses.
+  const orNull = (promise) => promise.catch(() => null);
+  const commitPromise = orNull(searchCommitCount(username));
+  const reviewsPromise = orNull(searchCount(`type:pr reviewed-by:${username}`));
 
   let user;
   let repos;
   let counts;
-  let commitResult;
-  let collab;
+  let totalCommits;
+  let totalReviews;
   try {
-    [user, repos, counts, commitResult, collab] = await Promise.all([
+    [user, repos, counts, totalCommits, totalReviews] = await Promise.all([
       userPromise,
       reposPromise,
       countsPromise,
       commitPromise,
-      collabPromise,
+      reviewsPromise,
     ]);
   } catch (err) {
     if (err.status === 404) throw userNotFoundError(username);
@@ -851,7 +823,11 @@ async function loadCoreREST(username) {
   }
   if (!user?.login) throw userNotFoundError(username);
 
-  const [totalPRs, mergedPRs, closedIssues, openIssues] = counts;
+  const [totalPRs, mergedPRs, closedIssues, totalIssues] = counts;
+  const missing = [...(repos.missing || [])];
+  if (totalCommits === null) missing.push("commits");
+  if (totalReviews === null) missing.push("reviews");
+  const collab = missing.length ? null : await fetchCollaborationWithBudget(username, { reviews: false });
   const collabOk = Boolean(collab?.ok);
 
   return {
@@ -860,24 +836,25 @@ async function loadCoreREST(username) {
     avatarUrl: user.avatar_url,
     url: user.html_url,
     totalStars: repos.totalStars,
-    totalCommits: commitResult.totalCommits,
+    totalCommits,
     totalPRs,
     mergedPRs,
     closedPRs: Math.max(0, totalPRs - mergedPRs),
-    openIssues,
+    openIssues: Math.max(0, totalIssues - closedIssues),
     closedIssues,
-    totalIssues: openIssues + closedIssues,
-    totalReviews: collabOk ? collab.totalReviews : 0,
+    totalIssues,
+    totalReviews,
     contributedTo: collabOk ? collab.contributedTo : null,
     followers: user.followers || 0,
     publicRepos: user.public_repos || repos.publicRepos,
     topLanguages: repos.topLanguages,
     commitsWindow: "all-time",
-    commitsSource: commitResult.commitsSource,
-    reviewsSource: collabOk ? collab.reviewsSource : "unavailable",
+    commitsSource: totalCommits === null ? "unavailable" : "search",
+    reviewsSource: totalReviews === null ? "unavailable" : "search",
     contribSource: collabOk ? collab.contribSource : "unavailable",
     source: "rest",
     partial: true,
+    ...(missing.length && { missing }),
     note: "Public REST stats: commits/reviews/contributed-to use GitHub search (all-time, public/indexed). Set GITHUB_TOKEN for GraphQL contribution commits and higher rate limits.",
   };
 }
@@ -898,7 +875,8 @@ async function loadCoreStats(login, { maxPages = 1 } = {}) {
   }
 
   const { calculateRank } = require("./rank");
-  stats.rank = calculateRank({
+  // A rank from incomplete figures would only be a wrong, low one.
+  stats.rank = stats.missing ? null : calculateRank({
     commits: stats.totalCommits,
     prs: stats.totalPRs,
     issues: stats.totalIssues,
@@ -911,7 +889,8 @@ async function loadCoreStats(login, { maxPages = 1 } = {}) {
 
 async function fetchCoreStats(username, options = {}) {
   const login = normalizeLogin(username);
-  const full = Boolean(options.full);
+  // Only the GraphQL path has a longer version; without a token both are the same.
+  const full = Boolean(options.full) && Boolean(getToken());
   const maxPages = full ? 5 : 1;
   const key = full
     ? `core:${login.toLowerCase()}:full`
@@ -940,13 +919,14 @@ async function loadUserStats(login) {
     stats.calendarSource = calendar.source;
   } else {
     stats.calendar = [];
-    stats.yearContributions = 0;
+    stats.missing = [...(stats.missing || []), "calendar"];
+    stats.yearContributions = null;
     stats.streak = {
-      total: 0,
-      currentStreak: 0,
+      total: null,
+      currentStreak: null,
       currentStart: null,
       currentEnd: null,
-      longestStreak: 0,
+      longestStreak: null,
       longestStart: null,
       longestEnd: null,
     };
@@ -962,6 +942,9 @@ async function loadUserStats(login) {
   } = require("./insights");
 
   stats.recent = buildRecentActivity(stats.calendar || []);
+  if (stats.calendarError) {
+    for (const key of ["todayCount", "yesterdayCount", "delta", "last7Count", "last7ActiveDays"]) stats.recent[key] = null;
+  }
   stats.viz = buildVisualizations(stats.calendar || []);
   stats.funnel = buildFunnel(stats);
   stats.signals = buildSignals({ ...stats, viz: stats.viz, funnel: stats.funnel });
@@ -992,10 +975,7 @@ async function fetchUserStats(username) {
     if (!inFlight.has(key)) {
       const refresh = Promise.resolve()
         .then(() => loadUserStats(login))
-        .then((fresh) => {
-          cacheSet(key, fresh);
-          return fresh;
-        })
+        .then((fresh) => cacheSet(key, fresh))
         .catch(() => null)
         .finally(() => inFlight.delete(key));
       inFlight.set(key, refresh);
@@ -1008,10 +988,7 @@ async function fetchUserStats(username) {
 
   const work = Promise.resolve()
     .then(() => loadUserStats(login))
-    .then((fresh) => {
-      cacheSet(key, fresh);
-      return fresh;
-    })
+    .then((fresh) => cacheSet(key, fresh))
     .finally(() => inFlight.delete(key));
   inFlight.set(key, work);
   return work;
@@ -1042,7 +1019,6 @@ module.exports = {
   getToken,
   isTokenActive,
   // Test helpers
-  countCommitsFromPushEvents,
   buildCommitSearchQuery,
   repoFullNameFromIssue,
   advanceTimeForTests,

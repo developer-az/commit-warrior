@@ -98,7 +98,7 @@ async function handleStats(req, res) {
   if (!username) return missingUsername(res);
   try {
     const stats = await fetchCoreStats(username);
-    svgHeaders(res, stats.partial ? PARTIAL_CACHE_SECONDS : SVG_CACHE_SECONDS);
+    svgHeaders(res, stats.partial || stats.missing ? PARTIAL_CACHE_SECONDS : SVG_CACHE_SECONDS);
     res.send(renderStatsCard(stats, req.query));
   } catch (err) {
     const status = err.status || 500;
@@ -198,7 +198,7 @@ async function handleMilestones(req, res) {
   if (!username) return missingUsername(res);
   try {
     const stats = await fetchUserStats(username);
-    svgHeaders(res, stats.partial ? PARTIAL_CACHE_SECONDS : SVG_CACHE_SECONDS);
+    svgHeaders(res, stats.partial || stats.missing ? PARTIAL_CACHE_SECONDS : SVG_CACHE_SECONDS);
     res.send(renderMilestonesCard(stats, req.query));
   } catch (err) {
     const status = err.status || 500;

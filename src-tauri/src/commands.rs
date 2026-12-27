@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use tauri::Manager;
 
 #[tauri::command]
-pub async fn api_json(username: String) -> Result<Value, String> {
+pub async fn api_json(app: tauri::AppHandle, username: String) -> Result<Value, String> {
     let stats = github::fetch_user_stats(&username).await?;
     let has_calendar = stats
         .get("calendar")
@@ -19,6 +19,10 @@ pub async fn api_json(username: String) -> Result<Value, String> {
         );
         map.insert("hasCalendar".to_string(), json!(has_calendar));
     }
+    #[cfg(target_os = "macos")]
+    crate::pet::tell(&app, result.clone());
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
     Ok(result)
 }
 
@@ -30,6 +34,11 @@ pub async fn api_svg(
 ) -> Result<String, String> {
     let stats = github::fetch_user_stats(&username).await?;
     let options = options.unwrap_or_else(|| json!({}));
+    if matches!(kind.as_str(), "streak" | "graph" | "activity") {
+        if let Some(error) = stats["calendarError"].as_str() {
+            return Err(error.to_string()); // as on the website; not a card full of zeros
+        }
+    }
     let svg = match kind.as_str() {
         "stats" => cards::render_stats(&stats, &options),
         "langs" | "top-langs" => cards::render_languages(&stats, &options),
@@ -111,15 +120,21 @@ fn apply_widget_size(
     width: f64,
     height: f64,
 ) -> Result<(), String> {
-    let w = width.max(1.0) as u32;
-    let h = height.max(1.0) as u32;
-    window
-        .set_size(tauri::PhysicalSize::new(w, h))
-        .map_err(|e| e.to_string())?;
-    if let Some(webview) = window.app_handle().get_webview("widget-view") {
-        let _ = webview.set_size(tauri::PhysicalSize::new(w, h));
+    #[cfg(target_os = "macos")]
+    return crate::macos::size_widget(window, width, height);
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let w = width.max(1.0) as u32;
+        let h = height.max(1.0) as u32;
+        window
+            .set_size(tauri::PhysicalSize::new(w, h))
+            .map_err(|e| e.to_string())?;
+        if let Some(webview) = window.app_handle().get_webview("widget-view") {
+            let _ = webview.set_size(tauri::PhysicalSize::new(w, h));
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 /// Cheap resize used while a drag is in flight: only the rounded region needs
@@ -142,7 +157,36 @@ pub fn resize_widget(
 pub fn polish_widget(window: tauri::Window) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     crate::style_widget(&window);
+    #[cfg(not(target_os = "windows"))]
+    let _ = window;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn set_widget_appearance(
+    window: tauri::Window,
+    appearance: String,
+) -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    {
+        if window.label() != "widget" || !matches!(appearance.as_str(), "tinted" | "clear" | "color")
+        {
+            return Err("Invalid widget appearance".into());
+        }
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                let _ = sender.send(crate::macos::set_widget_material(&target, &appearance));
+            })
+            .map_err(|e| e.to_string())?;
+        receiver.await.map_err(|e| e.to_string())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (window, appearance);
+        Ok(false)
+    }
 }
 
 #[tauri::command]
@@ -156,7 +200,36 @@ pub fn set_widget_always_on_top(window: tauri::Window, on: bool) -> Result<(), S
 /// relying on the window-permission path from inside a child webview.
 #[tauri::command]
 pub fn start_widget_drag(window: tauri::Window) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let target = window.clone();
+        return window
+            .run_on_main_thread(move || crate::macos::start_drag(&target))
+            .map_err(|e| e.to_string());
+    }
+    #[cfg(not(target_os = "macos"))]
     window.start_dragging().map_err(|e| e.to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+pub fn pet_primary_button_down(webview: tauri::Webview) -> Option<bool> {
+    if webview.label() != "pet-view" {
+        return None;
+    }
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::{
+            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
+            WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON},
+        };
+        // GetAsyncKeyState reports physical buttons, regardless of Windows swaps.
+        let primary = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
+        let key = if primary { VK_RBUTTON } else { VK_LBUTTON };
+        return Some(unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0);
+    }
+    #[cfg(not(windows))]
+    None
 }
 
 #[tauri::command]
@@ -170,7 +243,7 @@ pub fn close_widget(app: tauri::AppHandle) -> Result<(), String> {
     // a child webview (like the pet), so the webview-window lookup returns
     // None and the close button silently did nothing while reporting Ok.
     if let Some(window) = app.get_window("widget") {
-        window.hide().map_err(|e| e.to_string())?;
+        crate::hide_widget(&window).map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -180,23 +253,24 @@ pub fn toggle_pet(app: tauri::AppHandle) -> Result<(), String> {
     toggle_pet_window(&app).map_err(|e| e.to_string())
 }
 
+#[cfg(not(target_os = "macos"))]
 /// Called by pet.js once its first frame is painted; showing earlier flashes
 /// WebView2's opaque backing as a box behind the sprite.
 #[tauri::command]
 pub fn reveal_pet(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_window("pet") {
-        window.show().map_err(|e| e.to_string())?;
-        crate::style_pet(&window);
-    }
-    Ok(())
+    crate::set_initial_pet_visibility(&app, true).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-pub fn hide_pet(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_window("pet") {
-        window.hide().map_err(|e| e.to_string())?;
+pub fn hide_pet(app: tauri::AppHandle, webview: tauri::Webview) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let _ = webview;
+    #[cfg(not(target_os = "macos"))]
+    if webview.label() == "pet-view" {
+        // A delayed storage event must not undo an explicit show from the tray or widget.
+        return crate::set_initial_pet_visibility(&app, false).map_err(|e| e.to_string());
     }
-    Ok(())
+    crate::set_pet_visible(&app, false).map_err(|e| e.to_string())
 }
 
 /// Explicit show (the widget's pet toggle used a blind toggle, which
@@ -204,16 +278,10 @@ pub fn hide_pet(app: tauri::AppHandle) -> Result<(), String> {
 /// disagreed — e.g. shown from the tray while the setting said off).
 #[tauri::command]
 pub fn show_pet(app: tauri::AppHandle) -> Result<(), String> {
-    if let Some(window) = app.get_window("pet") {
-        if !window.is_visible().unwrap_or(false) {
-            let _ = window.set_ignore_cursor_events(false);
-            window.show().map_err(|e| e.to_string())?;
-            crate::style_pet(&window);
-        }
-    }
-    Ok(())
+    crate::set_pet_visible(&app, true).map_err(|e| e.to_string())
 }
 
+#[cfg(not(target_os = "macos"))]
 /// Roaming step: move the pet by a physical-pixel delta, clamped to his
 /// monitor's work area. Returns the new geometry and whether he moved.
 #[tauri::command]
@@ -232,7 +300,7 @@ pub fn move_pet(app: tauri::AppHandle, dx: i32, dy: i32) -> Result<Value, String
         .ok()
         .flatten()
         .or_else(|| app.primary_monitor().ok().flatten());
-    let (mut x, mut y) = (pos.x + dx, pos.y + dy);
+    let (mut x, mut y) = (pos.x.saturating_add(dx), pos.y.saturating_add(dy));
     if let Some(monitor) = monitor {
         let area = monitor.work_area();
         let min_x = area.position.x;
@@ -257,14 +325,15 @@ pub fn move_pet(app: tauri::AppHandle, dx: i32, dy: i32) -> Result<Value, String
     }))
 }
 
+#[cfg(not(target_os = "macos"))]
 /// Visible windows the pet can walk/climb on, as physical-screen
-/// `[left, right, topY, bottomY]` quadruples, plus the primary work area as
+/// `[left, right, topY, bottomY]` quadruples, plus the work area as
 /// `[x, y, w, h]`. Windows covering most of the screen (desktop, fullscreen
 /// apps) and our own windows are excluded — he walks on tabs, not the sky.
 #[tauri::command]
-#[allow(unused_assignments)]
 pub fn pet_shelves(app: tauri::AppHandle) -> Result<Value, String> {
-    let mut shelves: Vec<(i32, i32, i32, i32)> = Vec::new();
+    #[cfg(windows)]
+    let shelves;
     #[cfg(windows)]
     {
         use windows::core::BOOL;
@@ -340,9 +409,12 @@ pub fn pet_shelves(app: tauri::AppHandle) -> Result<Value, String> {
         shelves = ctx.out;
     }
 
-    let work = app
+    let monitor = app
         .primary_monitor()
-        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    let shelves: Vec<(i32, i32, i32, i32)> = Vec::new();
+    let work = monitor
         .map(|m| {
             let wa = m.work_area();
             (
@@ -356,7 +428,7 @@ pub fn pet_shelves(app: tauri::AppHandle) -> Result<Value, String> {
     Ok(json!({ "shelves": shelves, "work": work }))
 }
 
-/// Clicking Sir Commits toggles the widget, anchored next to him: above-right
+/// Clicking the pet toggles the widget, anchored above-right
 /// whenever there is room, otherwise clamped inside his monitor's work area.
 #[tauri::command]
 pub fn open_widget_from_pet(app: tauri::AppHandle) -> Result<(), String> {
@@ -364,41 +436,51 @@ pub fn open_widget_from_pet(app: tauri::AppHandle) -> Result<(), String> {
         return Ok(());
     };
     if widget.is_visible().unwrap_or(false) {
-        widget.hide().map_err(|e| e.to_string())?;
+        crate::hide_widget(&widget).map_err(|e| e.to_string())?;
         return Ok(());
     }
 
-    let widget_size = widget.outer_size().unwrap_or_default();
-    let mut x = 0i32;
-    let mut y = 0i32;
-    if let Some(pet) = app.get_window("pet") {
-        if let (Ok(ppos), Ok(psize)) = (pet.outer_position(), pet.outer_size()) {
-            // Right-align with the pet, sit 12px above him.
-            x = ppos.x + psize.width as i32 - widget_size.width as i32;
-            y = ppos.y - widget_size.height as i32 - 12;
-            let anchor = tauri::PhysicalPosition::new(ppos.x, ppos.y);
-            let monitor = app
-                .monitor_from_point(anchor.x as f64, anchor.y as f64)
-                .ok()
-                .flatten()
-                .or_else(|| app.primary_monitor().ok().flatten());
-            if let Some(monitor) = monitor {
-                let mpos = monitor.position();
-                let msize = monitor.size();
-                let margin = 8i32;
-                x = x.clamp(
-                    mpos.x + margin,
-                    (mpos.x + msize.width as i32 - widget_size.width as i32 - margin).max(mpos.x + margin),
-                );
-                y = y.clamp(
-                    mpos.y + margin,
-                    (mpos.y + msize.height as i32 - widget_size.height as i32 - margin).max(mpos.y + margin),
-                );
+    #[cfg(target_os = "macos")]
+    {
+        crate::macos::anchor_widget(&widget);
+        crate::add_widget_view(&widget).map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let widget_size = widget.outer_size().unwrap_or_default();
+        let mut x = 0i32;
+        let mut y = 0i32;
+        if let Some(pet) = app.get_window("pet") {
+            if let (Ok(ppos), Ok(psize)) = (pet.outer_position(), pet.outer_size()) {
+                // Right-align with the pet, sit 12px above him.
+                x = ppos.x + psize.width as i32 - widget_size.width as i32;
+                y = ppos.y - widget_size.height as i32 - 12;
+                let anchor = tauri::PhysicalPosition::new(ppos.x, ppos.y);
+                let monitor = app
+                    .monitor_from_point(anchor.x as f64, anchor.y as f64)
+                    .ok()
+                    .flatten()
+                    .or_else(|| app.primary_monitor().ok().flatten());
+                if let Some(monitor) = monitor {
+                    let mpos = monitor.position();
+                    let msize = monitor.size();
+                    let margin = 8i32;
+                    x = x.clamp(
+                        mpos.x + margin,
+                        (mpos.x + msize.width as i32 - widget_size.width as i32 - margin)
+                            .max(mpos.x + margin),
+                    );
+                    y = y.clamp(
+                        mpos.y + margin,
+                        (mpos.y + msize.height as i32 - widget_size.height as i32 - margin)
+                            .max(mpos.y + margin),
+                    );
+                }
             }
         }
+        let _ = widget.set_position(tauri::PhysicalPosition::new(x, y));
+        crate::style_widget(&widget);
     }
-    let _ = widget.set_position(tauri::PhysicalPosition::new(x, y));
-    crate::style_widget(&widget);
     widget.show().map_err(|e| e.to_string())?;
     widget.set_focus().map_err(|e| e.to_string())?;
     Ok(())

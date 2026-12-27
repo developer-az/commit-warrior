@@ -753,6 +753,57 @@ describe("README embed HTTP routes", () => {
     });
   });
 
+  // The desktop app once showed a C for a B+ profile: refused searches counted as 0.
+  function restMock(state) {
+    return async (url) => {
+      const target = decodeURIComponent(String(url));
+      if (target.includes("/search/")) {
+        state.searches = (state.searches || 0) + 1;
+        if (state.refuse && target.includes(state.refuse)) return jsonResponse({ message: "rate limited" }, 403);
+        const count = target.includes("/commits") ? 1103 : target.includes("reviewed-by") ? 12
+          : target.includes("is:merged") ? 200 : target.includes("is:closed") ? 45
+          : target.includes("type:issue") ? 51 : target.includes("type:pr") ? 236 : 1;
+        return jsonResponse({ total_count: count, items: [] });
+      }
+      if (target.includes("/repos?")) return jsonResponse([{ stargazers_count: 30, language: "Rust" }]);
+      return jsonResponse({ login: "octocat", followers: 6 });
+    };
+  }
+
+  it("shows no grade when a search is refused and nothing is known yet", async () => {
+    for (const refuse of ["/search/commits", "reviewed-by"]) {
+      clearCache();
+      global.fetch = restMock({ refuse });
+      const stats = await fetchCoreStats("octocat");
+      assert.equal(stats.rank, null);
+      assert.equal(stats[refuse === "reviewed-by" ? "totalReviews" : "totalCommits"], null);
+      const svg = require("../src/cards/stats").renderStatsCard(stats);
+      assert.doesNotMatch(svg, />C</);
+      assert.match(svg, />—</);
+    }
+  });
+
+  it("keeps the last complete rank when a later search is refused", async () => {
+    const state = {};
+    global.fetch = restMock(state);
+    const good = await fetchCoreStats("octocat");
+    assert.deepEqual([good.openIssues, good.closedPRs, good.totalReviews], [6, 36, 12]);
+    state.refuse = "/search/commits";
+    for (let i = 0; i < 3; i += 1) {
+      advanceTimeForTests(121 * 1000);
+      await fetchCoreStats("octocat");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      assert.deepEqual((await fetchCoreStats("octocat")).rank, good.rank);
+    }
+  });
+
+  it("makes one set of searches for concurrent loads without a token", async () => {
+    const state = {};
+    global.fetch = restMock(state);
+    await Promise.all([fetchCoreStats("octocat"), fetchCoreStats("Octocat", { full: true }), fetchCoreStats("octocat")]);
+    assert.ok(state.searches <= 9, `${state.searches} searches`);
+  });
+
   it("serves partial core stats with a shorter cache max-age", async () => {
     setToken("test-token");
     global.fetch = coreMock({
@@ -772,6 +823,39 @@ describe("README embed HTTP routes", () => {
       const svg = await res.text();
       assert.match(svg, /The Octocat's GitHub Stats/);
       assert.match(svg, /<svg/);
+    });
+  });
+
+  it("serves both graph windows with the same SVG cache headers", async () => {
+    global.fetch = async (url) => {
+      assert.match(String(url), /^https:\/\/github\.com\/users\/octocat\/contributions\?/);
+      return htmlResponse(
+        `<h2>5 contributions in the last year</h2>
+         <td data-date="2026-12-19" data-level="2" class="ContributionCalendar-day"></td>`
+      );
+    };
+
+    await withServer(async (baseUrl) => {
+      const url = `${baseUrl}/api/graph?username=octocat`;
+      const annual = await originalFetch(url);
+      const compact = await originalFetch(`${url}&months=3`);
+      for (const res of [annual, compact]) {
+        assert.equal(res.status, 200);
+        assert.match(res.headers.get("content-type"), /^image\/svg\+xml; charset=utf-8$/i);
+        assert.equal(
+          res.headers.get("cache-control"),
+          "public, max-age=1800, s-maxage=1800, stale-while-revalidate=86400, stale-if-error=86400"
+        );
+      }
+      const annualSvg = await annual.text();
+      const compactSvg = await compact.text();
+      assert.match(annualSvg, /width="794" height="190"/);
+      assert.match(annualSvg, /5 in the last year/);
+      assert.match(compactSvg, /width="234" height="226"/);
+      assert.match(compactSvg, /1 in the last 3 months/);
+      const activity = await (await originalFetch(`${baseUrl}/api/activity?username=octocat&months=3`)).text();
+      assert.match(activity, /width="420" height="208"/);
+      assert.match(activity, /1 in the last 3 months/);
     });
   });
 });

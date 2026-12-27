@@ -377,23 +377,24 @@ fn monday_of(iso: &str) -> String {
 }
 
 pub fn build_funnel(stats: &Value) -> Value {
-    let opened = u64_of(stats.get("totalPRs"));
-    let merged = u64_of(stats.get("mergedPRs"));
-    let closed = u64_of(stats.get("closedPRs"));
-    let total_issues = u64_of(stats.get("totalIssues"));
-    let closed_issues = u64_of(stats.get("closedIssues"));
+    // A figure that could not be loaded stays null here too.
+    let known = |key: &str| stats.get(key).and_then(Value::as_u64);
+    let (opened, merged, closed) = (known("totalPRs"), known("mergedPRs"), known("closedPRs"));
+    let (total_issues, closed_issues) = (known("totalIssues"), known("closedIssues"));
+    let rate = |part: Option<u64>, all: Option<u64>| part.zip(all).map(|(p, a)| pct(p as f64, a as f64));
+    let open = || Some(opened?.saturating_sub(merged? + closed?));
     json!({
         "prs": {
             "opened": opened,
             "merged": merged,
             "closed": closed,
-            "mergeRate": pct(merged as f64, opened as f64),
-            "open": opened.saturating_sub(merged + closed),
+            "mergeRate": rate(merged, opened),
+            "open": open(),
         },
         "issues": {
             "opened": total_issues,
             "closed": closed_issues,
-            "closeRate": pct(closed_issues as f64, total_issues as f64),
+            "closeRate": rate(closed_issues, total_issues),
         },
     })
 }
@@ -446,7 +447,9 @@ pub fn build_signals(stats: &Value, viz: &Value, funnel: &Value) -> Value {
             "id": "collaboration",
             "title": "Collaboration",
             "metric": if reviews > 0 { format_count(reviews) } else { format_count(contributed) },
-            "detail": if reviews > 0 {
+            "detail": if reviews > 0 && stats["contributedTo"].is_null() {
+                format!("{} code reviews", format_count(reviews))
+            } else if reviews > 0 {
                 format!("{} code reviews · {} external repos", format_count(reviews), format_count(contributed))
             } else {
                 format!("Contributions across {} repositories", format_count(contributed))
@@ -538,6 +541,26 @@ fn log_normal_cdf(x: f64, mean: f64, sd: f64) -> f64 {
     normal_cdf((x.ln() - mean) / sd)
 }
 
+/// Grades from best to worst, with the lowest score of each.
+const LEVELS: [(&str, f64); 9] = [
+    ("S", 90.0),
+    ("A+", 85.0),
+    ("A", 80.0),
+    ("A-", 75.0),
+    ("B+", 70.0),
+    ("B", 65.0),
+    ("B-", 60.0),
+    ("C+", 50.0),
+    ("C", 0.0),
+];
+
+/// Whether `now` is a better grade than `before`. Unknown grades never are.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn is_higher(now: &str, before: &str) -> bool {
+    let place = |level: &str| LEVELS.iter().position(|(name, _)| *name == level);
+    matches!((place(now), place(before)), (Some(a), Some(b)) if a < b)
+}
+
 pub fn calculate_rank(stats: &Value) -> Value {
     let commits = exponential_cdf(num(stats.get("totalCommits")), 250.0);
     let prs = exponential_cdf(num(stats.get("totalPRs")), 50.0);
@@ -551,18 +574,7 @@ pub fn calculate_rank(stats: &Value) -> Value {
     let score = ((100.0 - percentile) * 100.0).round() / 100.0;
 
     // Grade from the score the user sees, not from the internal percentile.
-    let levels = [
-        ("S", 90.0),
-        ("A+", 85.0),
-        ("A", 80.0),
-        ("A-", 75.0),
-        ("B+", 70.0),
-        ("B", 65.0),
-        ("B-", 60.0),
-        ("C+", 50.0),
-        ("C", 0.0),
-    ];
-    let level = levels
+    let level = LEVELS
         .iter()
         .find(|(_, min)| score >= *min)
         .map(|(level, _)| *level)
@@ -637,6 +649,13 @@ mod tests {
             .unwrap();
         assert_eq!(rank["level"], expected);
         assert!((0.0..=100.0).contains(&score));
+    }
+
+    #[test]
+    fn only_a_better_grade_is_higher() {
+        assert!(is_higher("B+", "C") && is_higher("A", "A-"));
+        assert!(!is_higher("C", "B+") && !is_higher("B+", "B+"));
+        assert!(!is_higher("", "C") && !is_higher("B+", ""));
     }
 
     #[test]
