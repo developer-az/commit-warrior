@@ -65,19 +65,15 @@ jobs:
           mkdir -p ../dist
           cp "target/release/bundle/nsis/Commit Warrior_${VERSION}_x64-setup.exe" "../dist/$INSTALLER"
 
-      - name: Install it and start the app
+      - name: Install it and check that its windows open
         shell: pwsh
-        env:
-          CW_WIDGET_OPEN: "3000"
-        run: |
-          $setup = Start-Process "dist/$env:INSTALLER" -ArgumentList "/S" -PassThru -Wait
-          if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)" }
-          $app = Start-Process "$env:LOCALAPPDATA/Commit Warrior/commit-warrior.exe" -PassThru
-          Start-Sleep 20
-          $app.Refresh()
-          if ($app.HasExited) { throw "The app stopped by itself with $($app.ExitCode)" }
-          if ($app.MainWindowTitle -notlike "*Commit Warrior*") { throw "No window: '$($app.MainWindowTitle)'" }
-          Stop-Process -Id $app.Id
+        run: ./scripts/check-windows-app.ps1 "dist/$env:INSTALLER" "$env:RUNNER_TEMP/screen.png"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen
+          path: ${{ runner.temp }}/screen.png
 
       - name: Write the update manifest
         env:
