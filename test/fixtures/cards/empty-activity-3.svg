@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="208" viewBox="0 0 420 208" role="img" aria-label="ada's contribution activity" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Ubuntu, 'Helvetica Neue', sans-serif">
+<title>ada's Activity</title>
+<defs><linearGradient id="cw-activity-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#18222e"/><stop offset="1" stop-color="#111923"/></linearGradient></defs>
+<rect width="420" height="208" rx="22" fill="url(#cw-activity-bg)"/>
+<rect x="0.5" y="0.5" width="419" height="207" rx="21.5" fill="none" stroke="#ffffff26" stroke-width="1"/>
+<text x="22" y="34" fill="#eef3f9" font-size="15" font-weight="600">ada's Activity</text><text x="210" y="120" text-anchor="middle" fill="#9dabbd" font-size="12" font-weight="400">Activity unavailable</text>
+</svg>

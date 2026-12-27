@@ -1,0 +1,2 @@
+# LF everywhere: the card tests compare whole files, also on Windows.
+* text=auto eol=lf

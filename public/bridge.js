@@ -9,6 +9,7 @@
   const isTauri = Boolean(
     INTERNALS || (GLOBAL && (GLOBAL.core || GLOBAL.invoke))
   );
+  const isMacWidget = window.__CW_MAC_WIDGET__ === true;
 
   function invoke(command, args = {}) {
     if (INTERNALS && typeof INTERNALS.invoke === "function") {
@@ -27,6 +28,7 @@
 
   window.__CW_BRIDGE__ = {
     isTauri,
+    isMacWidget,
 
     async getJson(username) {
       if (!isTauri) {
@@ -90,6 +92,12 @@
       return isTauri ? invoke("polish_widget") : Promise.resolve();
     },
 
+    setWidgetAppearance(appearance) {
+      return isMacWidget
+        ? invoke("set_widget_appearance", { appearance })
+        : Promise.resolve(false);
+    },
+
     setAlwaysOnTop(on) {
       return isTauri
         ? invoke("set_widget_always_on_top", { on })
@@ -98,6 +106,10 @@
 
     startDrag() {
       return isTauri ? invoke("start_widget_drag") : Promise.resolve();
+    },
+
+    petPrimaryButtonDown() {
+      return invoke("pet_primary_button_down");
     },
 
     toggleWidget() {
@@ -124,6 +136,23 @@
       return isTauri ? invoke("hide_pet") : Promise.resolve();
     },
 
+    // On the Mac no page is behind the pet, so the app keeps his settings itself.
+    // Pages tell it what is stored, and learn whether he was switched on or off.
+    async syncPet() {
+      if (!isTauri || !/Mac/.test(navigator.platform)) return;
+      const read = (key) => localStorage.getItem(key) || "";
+      const on = await invoke("pet_sync", {
+        on: read("cw:pet") !== "off",
+        roam: read("cw:pet-roam") !== "off",
+        id: read("cw:pet-id"),
+        username: read("cw:username"),
+      });
+      const value = on ? "on" : "off";
+      if ((read("cw:pet") || "on") === value) return;
+      localStorage.setItem("cw:pet", value);
+      window.dispatchEvent(new StorageEvent("storage", { key: "cw:pet", newValue: value }));
+    },
+
     revealPet() {
       return isTauri ? invoke("reveal_pet") : Promise.resolve();
     },
@@ -146,6 +175,7 @@
   };
 
   if (isTauri) {
+    window.addEventListener("load", () => window.__CW_BRIDGE__.syncPet().catch(() => {}));
     document.addEventListener("click", (event) => {
       const link = event.target.closest("a[href]");
       if (!link || link.target !== "_blank") return;

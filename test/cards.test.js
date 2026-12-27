@@ -1,5 +1,9 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { heatLevel } = require("../public/heat.js");
+const { THEMES } = require("../src/cards/shared");
 const { renderStatsCard } = require("../src/cards/stats");
 const { renderLanguagesCard } = require("../src/cards/languages");
 const { renderActivityCard, smoothPath } = require("../src/cards/activity");
@@ -95,8 +99,8 @@ describe("SVG cards", () => {
     assert.match(hidden, /width="420"/);
     assert.match(hidden, /height="208"/);
     assert.doesNotMatch(hidden, />Rank</);
-    assert.match(hidden, /#0e151f/);
-    assert.match(hidden, /#0a1018/);
+    assert.match(hidden, /#18222e/);
+    assert.match(hidden, /#111923/);
 
     const shown = renderStatsCard(sample, {
       hide_rank: false,
@@ -162,5 +166,86 @@ describe("SVG cards", () => {
     assert.match(graph, /width="794"/);
     assert.match(graph, /height="190"/);
     assert.match(graph, /354 in the last year/);
+  });
+
+  it("renders the newest 13 Sun-start weeks and totals only their visible days", () => {
+    const stats = {
+      ...sample,
+      name: "Ada Lovelace",
+      yearContributions: 1744,
+      calendar: Array.from({ length: 13 * 7 + 3 }, (_, i) => ({
+        date: new Date(Date.UTC(2026, 7, 2 + i)).toISOString().slice(0, 10),
+        count: i < 7 ? 100 : 12,
+        level: 4,
+      })),
+    };
+    const options = { theme: "professional", hide_border: "true" };
+    const svg = renderGraphCard(stats, { ...options, months: "3" });
+    assert.match(svg, /width="234" height="226" viewBox="0 0 234 226"/);
+    assert.match(svg, />Ada Lovelace's<\/text>/);
+    assert.match(svg, /1,044 in the last 3 months/);
+    assert.match(svg, /fill="none" stroke="none" stroke-width="1"/);
+    assert.doesNotMatch(svg, /2026-08-02:|in the last year/);
+    const cells = [...svg.matchAll(/<rect x="(\d+)" y="(\d+)" width="11" height="11"/g)];
+    assert.equal(cells.length, 87);
+    assert.deepEqual(
+      [...new Set(cells.map(([, x]) => Number(x)))],
+      Array.from({ length: 13 }, (_, i) => 38 + i * 14)
+    );
+    assert.deepEqual(cells.filter(([, x]) => x === "206").map(([, , y]) => y), ["64", "78", "92"]);
+    assert.equal(renderGraphCard(stats, { ...options, months: 3 }), svg);
+    assert.match(
+      renderGraphCard({ ...stats, name: "developer-az" }, { ...options, months: 3 }),
+      />developer-az's<\/text>/
+    );
+    assert.match(
+      renderGraphCard({ ...stats, name: "Alexandria-Cassandra Montgomery" }, { ...options, months: 3 }),
+      />Alexandria-Cassandra Mon…<\/text>/
+    );
+
+    const annual = renderGraphCard(stats, options);
+    assert.match(annual, /width="794" height="190" viewBox="0 0 794 190"/);
+    assert.match(annual, /1,744 in the last year/);
+    assert.equal(renderGraphCard(stats, { ...options, months: "6" }), annual);
+  });
+
+  it("matches the golden files shared with the Rust cards", () => {
+    const cases = require("./fixtures/cards/cases.json");
+    const { renderCase } = require("./fixtures/cards/render");
+    for (const item of cases) {
+      const golden = fs.readFileSync(path.join(__dirname, "fixtures", "cards", item.file), "utf8");
+      assert.equal(renderCase(item), golden, `${item.file} changed: see scripts/update-card-goldens.mjs`);
+    }
+  });
+});
+
+describe("heat levels", () => {
+  it("keeps one-commit days clear of empty ones next to a very heavy day", () => {
+    const days = Array.from({ length: 60 }, (_, i) => ({ count: i % 3 ? 1 : 0, level: i % 3 ? 1 : 0 }));
+    days.push({ count: 250, level: 4 });
+    const levels = days.map(heatLevel);
+    assert.deepEqual([...new Set(levels)].sort(), [0, 1, 3]);
+    assert.equal(levels.filter((l) => l === 1).length, 40);
+    // The heavy day changes nothing for the others.
+    assert.deepEqual(days.slice(0, -1).map(heatLevel), levels.slice(0, -1));
+  });
+
+  it("uses three fixed steps and ignores GitHub's relative level", () => {
+    assert.deepEqual([0, 1, 3, 4, 9, 10, 250].map((count) => heatLevel({ count, level: 1 })), [0, 1, 1, 2, 2, 3, 3]);
+    assert.equal(heatLevel({ count: null, level: 4 }), 1);
+    assert.equal(heatLevel(undefined), 0);
+  });
+
+  it("draws an empty day and a one-commit day clearly apart in every theme", () => {
+    const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    for (const [name, { bg, heat }] of Object.entries(THEMES)) {
+      if (name === "transparent") continue; // see-through steps, set by opacity
+      const step = contrast(heat[0], heat[1]);
+      assert.ok(step > 1.5, `${name}: none to some is only ${step.toFixed(2)}`);
+      assert.ok(contrast(bg, heat[0]) < step, `${name}: empty days should recede`);
+    }
   });
 });

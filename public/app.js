@@ -15,14 +15,6 @@
   let currentUser = "";
   let publicBase = window.location.origin;
 
-  const C = {
-    blue: "#58a6ff",
-    green: "#3fb950",
-    amber: "#d29922",
-    violet: "#a371f7",
-    cyan: "#39c5cf",
-  };
-
   function originBase() {
     return publicBase;
   }
@@ -57,22 +49,29 @@
     return `${originBase()}/api/streak?${qs({ username, ...themeParams() })}`;
   }
 
-  function graphUrl(username) {
-    return `${originBase()}/api/graph?${qs({ username, ...themeParams() })}`;
+  function graphUrl(username, months) {
+    const params = { username, ...themeParams() };
+    if (months) params.months = months;
+    return `${originBase()}/api/graph?${qs(params)}`;
   }
 
-  function activityUrl(username) {
-    return `${originBase()}/api/activity?${qs({ username, ...themeParams() })}`;
+  function activityUrl(username, months) {
+    const params = { username, ...themeParams() };
+    if (months) params.months = months;
+    return `${originBase()}/api/activity?${qs(params)}`;
   }
 
   function formatNum(value) {
+    if (value == null) return "—"; // not known, which is not the same as 0
     return new Intl.NumberFormat("en-US").format(Number(value) || 0);
   }
 
   function formatWhen(iso) {
     if (!iso) return "";
     try {
+      const today = new Date(iso).toDateString() === new Date().toDateString();
       return new Intl.DateTimeFormat(undefined, {
+        ...(!today && { month: "short", day: "numeric" }),
         hour: "numeric",
         minute: "2-digit",
       }).format(new Date(iso));
@@ -87,6 +86,7 @@
       return new Intl.DateTimeFormat(undefined, {
         month: "short",
         day: "numeric",
+        timeZone: "UTC", // the date is a calendar day, not a moment
       }).format(new Date(`${iso}T00:00:00Z`));
     } catch {
       return iso;
@@ -110,7 +110,7 @@
     if (/401|bad credentials/i.test(msg)) {
       return "GitHub login on the server failed. Try again shortly.";
     }
-    if (/403|rate limit/i.test(msg)) {
+    if (/403|429|rate limit/i.test(msg)) {
       return "GitHub rate limit hit. Wait a minute.";
     }
     return msg || "Could not load this profile.";
@@ -128,56 +128,20 @@
   }
 
   function weeksLayout(days, weeks = 26) {
-    const now = new Date();
-    const today = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-    );
-    const end = new Date(today);
-    end.setUTCDate(end.getUTCDate() + (6 - today.getUTCDay()));
-    const start = new Date(end);
-    start.setUTCDate(start.getUTCDate() - (weeks * 7 - 1));
-
-    const byDate = new Map();
-    for (const day of days || []) {
-      if (day && day.date) byDate.set(day.date, day);
-    }
-
-    const cells = [];
+    const byDate = new Map((days || []).filter((day) => day?.date).map((day) => [day.date, day]));
     const marks = [];
-    let lastMonth = -1;
-
-    for (let w = 0; w < weeks; w += 1) {
-      const weekStart = new Date(start);
-      weekStart.setUTCDate(weekStart.getUTCDate() + w * 7);
-
-      const month = weekStart.getUTCMonth();
-      if (month !== lastMonth) {
-        lastMonth = month;
+    let lastMonth = "";
+    const cells = cwDays.weekDays(cwDays.lastDay(days, cwDays.localToday()), weeks).map((date, i) => {
+      if (i % 7 === 0 && date.slice(0, 7) !== lastMonth) {
+        lastMonth = date.slice(0, 7);
         marks.push({
-          column: w + 1,
-          label: weekStart.toLocaleString("en-US", {
-            month: "short",
-            timeZone: "UTC",
-          }),
+          column: i / 7 + 1,
+          label: new Date(`${date}T00:00:00Z`).toLocaleString("en-US", { month: "short", timeZone: "UTC" }),
         });
       }
-
-      for (let d = 0; d < 7; d += 1) {
-        const date = new Date(weekStart);
-        date.setUTCDate(date.getUTCDate() + d);
-        const iso = date.toISOString().slice(0, 10);
-        const entry = byDate.get(iso);
-        const count = entry ? Number(entry.count) || 0 : 0;
-        let level =
-          entry && Number.isFinite(Number(entry.level))
-            ? Math.min(4, Math.max(0, Number(entry.level)))
-            : 0;
-        if (!level && count > 0) {
-          level = count > 9 ? 4 : count > 5 ? 3 : count > 1 ? 2 : 1;
-        }
-        cells.push({ date: iso, count, level });
-      }
-    }
+      const entry = byDate.get(date);
+      return { date, count: Number(entry?.count) || 0, level: heatLevel(entry) };
+    });
 
     const months = marks
       .filter(
@@ -218,7 +182,8 @@
     const path = [];
     for (let c = 0; c < columns; c += 1) {
       for (let r = 0; r < rows; r += 1) {
-        path.push(c * rows + (c % 2 === 0 ? r : rows - 1 - r));
+        const index = c * rows + (c % 2 === 0 ? r : rows - 1 - r);
+        if (index < cells.length) path.push(index); // this week stops at today
       }
     }
 
@@ -239,8 +204,10 @@
     let step = 0;
     paint(step);
     snakeTimer = setInterval(() => {
-      step = (step + 1) % path.length;
-      paint(step);
+      step += 1;
+      // One pass as a hello, then rest: looping it kept the page redrawing forever.
+      if (step >= path.length) stopSnake();
+      else paint(step);
     }, 85);
   }
 
@@ -254,8 +221,8 @@
 
     grid.innerHTML = cells
       .map(
-        (cell) =>
-          `<i class="l${cell.level}" title="${escapeHtml(
+        (cell, i) =>
+          `<i class="l${cell.level}${i === cells.length - 1 ? " is-today" : ""}" title="${escapeHtml(
             formatDay(cell.date)
           )}: ${cell.count} contribution${cell.count === 1 ? "" : "s"}"></i>`
       )
@@ -321,6 +288,7 @@
     const host = document.getElementById("kpi-grid");
     const rank = stats.rank || {};
     const streak = stats.streak || {};
+    const days = (count) => (count == null ? "—" : `${formatNum(count)}d`);
     const vitals = [
       {
         label: "Rank",
@@ -344,8 +312,8 @@
       },
       {
         label: "Current streak",
-        value: `${formatNum(streak.currentStreak)}d`,
-        sub: `longest ${formatNum(streak.longestStreak)}d`,
+        value: days(streak.currentStreak),
+        sub: `longest ${days(streak.longestStreak)}`,
       },
       {
         label: "Stars owned",
@@ -389,7 +357,13 @@
   }
 
 
-  function areaChart({ series, width = 720, height = 110, aria = "Trend" }) {
+  /** Width for a full-width chart, so its labels keep their size on any screen. */
+  function chartWidth() {
+    const page = Math.min(1040, document.documentElement.clientWidth - 32);
+    return Math.max(260, page - (page < 520 ? 32 : 44));
+  }
+
+  function areaChart({ series, width = chartWidth(), height = 110, aria = "Trend" }) {
     const rows = (series || []).map((d) => ({
       label: d.label ?? d.key ?? "",
       count: Number(d.count) || 0,
@@ -421,7 +395,7 @@
     const dots = points
       .map((p) => {
         const active = p.d.count > 0;
-        return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${active ? 2.4 : 1.6}" fill="${active ? C.green : "#484f58"}"><title>${escapeHtml(p.d.label)}: ${p.d.count}</title></circle>`;
+        return `<circle class="dot${active ? "" : " zero"}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${active ? 2.6 : 1.8}"><title>${escapeHtml(p.d.label)}: ${p.d.count}</title></circle>`;
       })
       .join("");
 
@@ -436,8 +410,8 @@
 
     return `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(aria)}" preserveAspectRatio="none">
       ${grid}
-      <path d="${line} L${points[points.length - 1].x.toFixed(1)},${baseY} L${points[0].x.toFixed(1)},${baseY} Z" fill="${C.green}" fill-opacity="0.08" />
-      <path class="area-line" d="${line}" fill="none" stroke="${C.green}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      <path d="${line} L${points[points.length - 1].x.toFixed(1)},${baseY} L${points[0].x.toFixed(1)},${baseY} Z" class="area" />
+      <path class="area-line" d="${line}" />
       ${dots}
       ${labels}
     </svg>`;
@@ -450,10 +424,12 @@
     chip.className = `status-chip ${recent.status || "idle"}`;
 
     const served = document.getElementById("served-at");
-    const when = formatWhen(stats.servedAt || recent.generatedAt);
-    served.dateTime = stats.servedAt || recent.generatedAt || "";
+    const when = formatWhen(recent.generatedAt || stats.servedAt);
+    served.dateTime = recent.generatedAt || stats.servedAt || "";
     served.textContent = when ? `· ${when}` : "";
-    document.getElementById("live-label").textContent = stats.cached
+    document.getElementById("live-label").textContent = stats.updating
+      ? "Updating"
+      : stats.cached
       ? "Cached"
       : "Live";
 
@@ -516,8 +492,7 @@
     }));
     host.innerHTML = areaChart({
       series,
-      width: 720,
-      height: 100,
+      height: 120,
       aria: "Contributions over the last 14 days",
     });
   }
@@ -538,7 +513,7 @@
       .map((lang) => {
         const share = (Number(lang.percent || 0) / total) * circumference;
         const seg = `<circle class="seg" cx="64" cy="64" r="${radius}" stroke="${escapeHtml(
-          lang.color || C.violet
+          lang.color || "#8a8b94"
         )}" stroke-width="12" stroke-dasharray="${share.toFixed(2)} ${
           circumference - share
         }" stroke-dashoffset="${(-offset).toFixed(2)}"><title>${escapeHtml(
@@ -562,7 +537,7 @@
         ${list
           .map(
             (lang) => `<div class="lang-row">
-              <span class="lang-dot" style="--dot:${escapeHtml(lang.color || C.violet)}"></span>
+              <span class="lang-dot" style="--dot:${escapeHtml(lang.color || "#8a8b94")}"></span>
               <span class="lang-name">${escapeHtml(lang.name)}</span>
               <em>${lang.percent}%</em>
             </div>`
@@ -579,9 +554,9 @@
       host.innerHTML = `<p class="viz-empty">No calendar data</p>`;
       return;
     }
-    const width = 320;
-    const height = 150;
-    const pad = { l: 6, r: 6, t: 10, b: 24 };
+    const width = 420;
+    const height = 180;
+    const pad = { l: 0, r: 0, t: 26, b: 26 };
     const innerW = width - pad.l - pad.r;
     const innerH = height - pad.t - pad.b;
     const values = rows.map((d) => Number(d.count) || 0);
@@ -600,15 +575,15 @@
         const x = pad.l + i * (barW + gap);
         const y = baseY - bh;
         const hot = count === max && count > 0;
-        return `<rect class="bar" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="${hot ? C.green : "#4b5563"}"><title>${escapeHtml(d.label)}: ${count}</title></rect>
+        return `<rect class="bar${hot ? " top" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="${Math.min(6, bh / 2).toFixed(1)}"><title>${escapeHtml(d.label)}: ${count}</title></rect>
         <text class="axis-label" x="${(x + barW / 2).toFixed(1)}" y="${height - 8}" text-anchor="middle">${escapeHtml(String(d.label).slice(0, 1))}</text>`;
       })
       .join("");
 
     host.innerHTML = `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Contributions by weekday">
-      <line class="grid-line" x1="${pad.l}" x2="${width - pad.r}" y1="${avgY.toFixed(1)}" y2="${avgY.toFixed(1)}" />
-      <text class="axis-label" x="${width - pad.r}" y="${(avgY - 6).toFixed(1)}" text-anchor="end">Average ${Math.round(avg)}</text>
       ${bars}
+      <line class="average-line" x1="${pad.l}" x2="${width - pad.r}" y1="${avgY.toFixed(1)}" y2="${avgY.toFixed(1)}" />
+      <text class="axis-label" x="${width - pad.r}" y="12" text-anchor="end">Average ${formatNum(Math.round(avg))}</text>
     </svg>`;
   }
 
@@ -622,17 +597,17 @@
       return;
     }
     const rows = [
-      { label: "Opened", value: opened, color: "#6b7280" },
-      { label: "Merged", value: Number(prs.merged) || 0, color: C.green },
-      { label: "Closed", value: Number(prs.closed) || 0, color: "#3f4650" },
+      { label: "Opened", value: opened },
+      { label: "Merged", value: Number(prs.merged) || 0, top: true },
+      { label: "Closed", value: Number(prs.closed) || 0 },
     ];
     const max = Math.max(...rows.map((r) => r.value), 1);
     const html = rows
       .map((r) => {
         const width = Math.round((r.value / max) * 100);
-        return `<div class="funnel-row">
+        return `<div class="funnel-row${r.top ? " top" : ""}">
           <span>${r.label}</span>
-          <div class="funnel-track"><span style="width:${width}%;background:${r.color}"></span></div>
+          <div class="funnel-track"><span style="width:${width}%"></span></div>
           <strong>${formatNum(r.value)}</strong>
         </div>`;
       })
@@ -682,8 +657,8 @@
       host.innerHTML = `<p class="viz-empty">No data</p>`;
       return;
     }
-    const width = 720;
-    const height = 140;
+    const width = chartWidth();
+    const height = 170;
     const pad = { l: 8, r: 8, t: 26, b: 30 };
     const innerW = width - pad.l - pad.r;
     const innerH = height - pad.t - pad.b;
@@ -699,7 +674,7 @@
         const bh = count ? Math.max(4, (count / max) * innerH) : 2;
         const x = pad.l + i * (barW + gap);
         const y = baseY - bh;
-        return `<rect class="bar" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" fill="${count === max && count > 0 ? C.green : "#4b5563"}"><title>${escapeHtml(d.label || d.key)}: ${count}</title></rect>
+        return `<rect class="bar${count === max && count > 0 ? " top" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="${Math.min(8, bh / 2).toFixed(1)}"><title>${escapeHtml(d.label || d.key)}: ${count}</title></rect>
         <text class="axis-label" x="${(x + barW / 2).toFixed(1)}" y="${(y - 7).toFixed(1)}" text-anchor="middle">${formatNum(count)}</text>
         <text class="axis-label" x="${(x + barW / 2).toFixed(1)}" y="${height - 10}" text-anchor="middle">${escapeHtml(String(d.label || d.key || "").slice(0, 3))}</text>`;
       })
@@ -735,8 +710,7 @@
     renderGauge(consistency);
     document.getElementById("weekly-chart").innerHTML = areaChart({
       series: viz.weeks,
-      width: 720,
-      height: 130,
+      height: 150,
       aria: "Weekly contributions over the last 12 weeks",
     });
     renderMonthly(viz.months);
@@ -786,8 +760,8 @@
       {
         title: "Rhythm",
         rows: [
-          ["Current streak", `${formatNum(streak.currentStreak)} days`],
-          ["Longest streak", `${formatNum(streak.longestStreak)} days`],
+          ["Current streak", streak.currentStreak == null ? null : `${formatNum(streak.currentStreak)} days`],
+          ["Longest streak", streak.longestStreak == null ? null : `${formatNum(streak.longestStreak)} days`],
           [
             "Peak day",
             peak ? `${formatDay(peak.date)} · ${formatNum(peak.count)}` : null,
@@ -823,7 +797,9 @@
       langs: langsUrl(username),
       streak: streakUrl(username),
       graph: graphUrl(username),
+      graph3: graphUrl(username, "3"),
       activity: activityUrl(username),
+      activity3: activityUrl(username, "3"),
     };
     const options = {
       ...themeParams(),
@@ -836,7 +812,9 @@
       langs: "langs",
       streak: "streak",
       graph: "graph",
+      graph3: "graph",
       activity: "activity",
+      activity3: "activity",
     };
 
     await Promise.all(
@@ -847,7 +825,7 @@
           const dataUrl = await window.__CW_BRIDGE__.cardSrc(
             kinds[key],
             username,
-            options
+            key.endsWith("3") ? { ...options, months: "3" } : options
           );
           img.src = dataUrl || `${url}&_=${bust}`;
         } catch {
@@ -882,9 +860,19 @@
         `<p align="center">\n  <img src="${urls.activity}" width="840" alt="Activity Graph" />\n</p>`
       );
     }
+    if (selected.has("activity3")) {
+      lines.push(
+        `<p align="center">\n  <img src="${urls.activity3}" width="420" alt="Activity Graph (3 months)" />\n</p>`
+      );
+    }
     if (selected.has("graph")) {
       lines.push(
         `<p align="center">\n  <img src="${urls.graph}" width="794" alt="Contribution Graph" />\n</p>`
+      );
+    }
+    if (selected.has("graph3")) {
+      lines.push(
+        `<p align="center">\n  <img src="${urls.graph3}" width="234" alt="Contribution Graph (3 months)" />\n</p>`
       );
     }
     if (selected.has("streak")) {
@@ -895,21 +883,34 @@
     document.getElementById("markdown-output").textContent = lines.join("\n\n");
   }
 
-  async function loadUser(username, { scroll = true } = {}) {
+  let updateTimer = 0;
+  let loadNumber = 0;
+  // `quiet` is the app's own second look while GitHub's answer is on its way.
+  async function loadUser(username, { scroll = true, quiet = false } = {}) {
     const clean = username.trim().replace(/^@/, "");
     if (!clean) return;
 
-    generateBtn.disabled = true;
+    clearTimeout(updateTimer);
+    const mine = ++loadNumber;
     const btnLabel = generateBtn.querySelector("span");
-    if (btnLabel) btnLabel.textContent = "Loading…";
-    setStatus("Fetching public GitHub data…", "");
+    if (!quiet) {
+      generateBtn.disabled = true;
+      if (btnLabel) btnLabel.textContent = "Loading…";
+      setStatus("Fetching public GitHub data…", "");
+    }
 
     try {
       const data = await window.__CW_BRIDGE__.getJson(clean);
+      if (mine !== loadNumber) return;
+      if (data.updating) {
+        const wait = Math.max(5000, (data.retryInMs || 0) + 1000);
+        updateTimer = setTimeout(() => loadUser(data.login, { scroll: false, quiet: true }), wait);
+      }
 
       currentUser = data.login;
       try {
         localStorage.setItem("cw:username", data.login);
+        window.__CW_BRIDGE__.syncPet().catch(() => {});
       } catch {
         /* storage may be unavailable; the widget still accepts a username */
       }
@@ -938,20 +939,25 @@
       if (scroll) {
         generator.scrollIntoView({ behavior: "smooth", block: "start" });
       }
-      setStatus(`Profile loaded for @${data.login}.`, "ok");
+      if (data.updating && !data.rank) setStatus("GitHub is busy. The rank follows shortly.", "");
+      else if (data.updating) setStatus("Showing the last result while GitHub is asked again.", "");
+      else setStatus(`Profile loaded for @${data.login}.`, "ok");
 
       const url = new URL(window.location.href);
       url.searchParams.set("username", data.login);
       history.replaceState(null, "", url);
     } catch (err) {
-      setStatus(friendlyError(err.message), "error");
+      if (quiet || mine !== loadNumber) return;
+      setStatus(friendlyError(err?.message || err), "error");
       document.getElementById("widget-btn").hidden = true;
       generator.hidden = true;
       embed.hidden = true;
       renderContributionGrid([], "No profile loaded", false);
     } finally {
-      generateBtn.disabled = false;
-      if (btnLabel) btnLabel.textContent = "Load profile";
+      if (mine === loadNumber) {
+        generateBtn.disabled = false;
+        if (btnLabel) btnLabel.textContent = "Load profile";
+      }
     }
   }
 
@@ -1026,7 +1032,7 @@
       cleanup();
     };
     const onEnd = (event) => {
-      if (event.target !== preloader || event.propertyName !== "transform") {
+      if (event.target !== preloader || event.propertyName !== "opacity") {
         return;
       }
       finish();
@@ -1036,7 +1042,7 @@
     requestAnimationFrame(() => {
       requestAnimationFrame(() => preloader.classList.add("is-done"));
     });
-    setTimeout(finish, 1400);
+    setTimeout(finish, 600);
   }
 
   function revealPage() {
@@ -1097,7 +1103,16 @@
     .catch(() => {});
 
   const params = new URLSearchParams(window.location.search);
-  const preset = params.get("username");
+  let preset = params.get("username");
+  if (!preset && window.__CW_BRIDGE__.isTauri) {
+    // The Mac app closes this window's page to save memory, so it opens on the
+    // profile it had before.
+    try {
+      preset = localStorage.getItem("cw:username");
+    } catch {
+      /* ignore */
+    }
+  }
   if (preset) {
     usernameInput.value = preset;
     loadUser(preset, { scroll: false });

@@ -287,7 +287,9 @@ function buildSignals(stats) {
       id: "collaboration",
       title: "Collaboration",
       metric: reviews ? formatCount(reviews) : formatCount(contributed),
-      detail: reviews
+      detail: reviews && stats.contributedTo == null
+        ? `${formatCount(reviews)} code reviews`
+        : reviews
         ? `${formatCount(reviews)} code reviews · ${formatCount(contributed)} external repos`
         : `Contributions across ${formatCount(contributed)} repositories`,
     });

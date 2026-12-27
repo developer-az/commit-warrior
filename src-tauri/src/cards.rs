@@ -1,9 +1,11 @@
-//! SVG card renderers — Rust port of src/cards/*.js.
+//! SVG card renderers: the Rust twin of src/cards/*.js. Both must draw the same
+//! cards; `matches_the_javascript_cards` compares them with shared golden files.
 
 use chrono::{Datelike, NaiveDate};
 use serde_json::Value;
 
-const FONT_FAMILY: &str = "'Segoe UI', Ubuntu, -apple-system, sans-serif";
+const FONT_FAMILY: &str =
+    "-apple-system, BlinkMacSystemFont, 'Segoe UI', Ubuntu, 'Helvetica Neue', sans-serif";
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
@@ -12,131 +14,100 @@ const MONTHS: [&str; 12] = [
 struct Theme {
     title: &'static str,
     text: &'static str,
-    icon: &'static str,
+    muted: &'static str,
     bg: &'static str,
     bg2: &'static str,
-    surface: &'static str,
-    surface2: &'static str,
     border: &'static str,
     grid: &'static str,
+    track: &'static str,
     ring: &'static str,
-    accent: &'static str,
-    accent2: &'static str,
-    muted: &'static str,
-    glow: &'static str,
+    /// An empty day, then three strengths (see `heat_level`).
+    heat: [&'static str; 4],
 }
 
 const DEFAULT: Theme = Theme {
-    title: "#3fb950",
-    text: "#e6edf3",
-    icon: "#3fb950",
-    bg: "#0d1117",
-    bg2: "#090d13",
-    surface: "#161b22",
-    surface2: "#1c2430",
-    border: "#30363d",
-    grid: "#212832",
-    ring: "#2ea043",
-    accent: "#58a6ff",
-    accent2: "#d29922",
-    muted: "#8b949e",
-    glow: "0.10",
+    title: "#f3f5f7",
+    text: "#f3f5f7",
+    muted: "#a3abb5",
+    bg: "#1d2025",
+    bg2: "#17191d",
+    border: "#ffffff26",
+    grid: "#ffffff1a",
+    track: "#ffffff1f",
+    ring: "#4cc968",
+    heat: ["#282c32", "#2c7d43", "#43b862", "#97f0aa"],
 };
 const DARK: Theme = Theme {
-    title: "#58a6ff",
-    text: "#e6edf3",
-    icon: "#58a6ff",
-    bg: "#0d1117",
-    bg2: "#080c12",
-    surface: "#141b24",
-    surface2: "#1a2431",
-    border: "#30363d",
-    grid: "#202a36",
-    ring: "#1f6feb",
-    accent: "#58a6ff",
-    accent2: "#bc8cff",
-    muted: "#8b949e",
-    glow: "0.10",
+    title: "#f3f5f7",
+    text: "#f3f5f7",
+    muted: "#a3abb5",
+    bg: "#1b1f27",
+    bg2: "#14171e",
+    border: "#ffffff26",
+    grid: "#ffffff1a",
+    track: "#ffffff1f",
+    ring: "#5aa9ff",
+    heat: ["#272c35", "#2c7d43", "#43b862", "#97f0aa"],
 };
 const RADICAL: Theme = Theme {
-    title: "#fe428e",
+    title: "#ff5c9e",
     text: "#a9fef7",
-    icon: "#f8d847",
-    bg: "#141321",
-    bg2: "#0e0d18",
-    surface: "#1c192c",
-    surface2: "#25203a",
+    muted: "#83bfc0",
+    bg: "#1e1a2f",
+    bg2: "#151322",
     border: "#fe428e55",
-    grid: "#3a2a44",
+    grid: "#ffffff1a",
+    track: "#ffffff1f",
     ring: "#fe428e",
-    accent: "#fe428e",
-    accent2: "#f8d847",
-    muted: "#a9fef799",
-    glow: "0.12",
+    heat: ["#2b2643", "#94296a", "#fe5a9b", "#f8d847"],
 };
 const TOKYO: Theme = Theme {
-    title: "#7aa2f7",
-    text: "#c0caf5",
-    icon: "#bb9af7",
-    bg: "#1a1b27",
-    bg2: "#14151f",
-    surface: "#202233",
-    surface2: "#282b40",
+    title: "#8fb1fa",
+    text: "#c8d2f7",
+    muted: "#959dc6",
+    bg: "#20222f",
+    bg2: "#1a1b27",
     border: "#70a5fd44",
-    grid: "#2f3348",
+    grid: "#ffffff1a",
+    track: "#ffffff1f",
     ring: "#7aa2f7",
-    accent: "#7aa2f7",
-    accent2: "#bb9af7",
-    muted: "#8991b8",
-    glow: "0.12",
+    heat: ["#2b2e42", "#4a66ad", "#7aa2f7", "#d2c1ff"],
 };
 const TRANSPARENT: Theme = Theme {
-    title: "#3fb950",
-    text: "#e6edf3",
-    icon: "#3fb950",
+    title: "#768390",
+    text: "#768390",
+    muted: "#768390",
     bg: "#00000000",
     bg2: "#00000000",
-    surface: "#ffffff0d",
-    surface2: "#ffffff14",
     border: "#00000000",
-    grid: "#ffffff1a",
-    ring: "#2ea043",
-    accent: "#58a6ff",
-    accent2: "#d29922",
-    muted: "#8b949e",
-    glow: "0",
+    grid: "#8080803d",
+    track: "#80808038",
+    ring: "#2da44e",
+    heat: ["#80808029", "#2da44e80", "#2da44ec0", "#2da44e"],
 };
 const PROFESSIONAL: Theme = Theme {
-    title: "#9bc0ec",
-    text: "#e8eef6",
-    icon: "#7fa9dd",
-    bg: "#0e151f",
-    bg2: "#0a1018",
-    surface: "#16212e",
-    surface2: "#1c2a3a",
-    border: "#29394d",
-    grid: "#223042",
-    ring: "#7fa9dd",
-    accent: "#9bc0ec",
-    accent2: "#d4b27a",
-    muted: "#8a99ad",
-    glow: "0.14",
+    title: "#eef3f9",
+    text: "#eef3f9",
+    muted: "#9dabbd",
+    bg: "#18222e",
+    bg2: "#111923",
+    border: "#ffffff26",
+    grid: "#ffffff1a",
+    track: "#ffffff1f",
+    ring: "#8db9ee",
+    heat: ["#243140", "#5c8a67", "#c9aa78", "#f8ebc6"],
 };
 const LIGHT: Theme = Theme {
-    title: "#0969da",
-    text: "#1f2328",
-    icon: "#1a7f37",
+    title: "#1d1d20",
+    text: "#1d1d20",
+    muted: "#5f6570",
     bg: "#ffffff",
-    bg2: "#f5f7fa",
-    surface: "#f6f8fa",
-    surface2: "#edf1f6",
-    border: "#d0d7de",
-    grid: "#e1e7ee",
-    ring: "#0969da",
-    accent: "#0969da",
-    accent2: "#9a6700",
-    muted: "#656d76",
-    glow: "0.05",
+    bg2: "#f6f7f9",
+    border: "#00000024",
+    grid: "#00000014",
+    track: "#00000014",
+    ring: "#0a6ddb",
+    heat: ["#ebedf0", "#79cd8d", "#2b9649", "#0f5427"],
 };
 
 fn theme(options: &Value) -> Theme {
@@ -217,8 +188,6 @@ fn count_separated(value: u64) -> String {
 fn compact_number(value: f64) -> String {
     if value >= 1_000_000.0 {
         format!("{:.1}M", value / 1_000_000.0)
-    } else if value >= 10_000.0 {
-        format!("{:.1}k", value / 1_000.0)
     } else if value >= 1_000.0 {
         format!("{:.1}k", value / 1_000.0)
     } else {
@@ -235,7 +204,7 @@ fn format_value(value: Option<&Value>) -> String {
 }
 
 fn num(v: f64) -> String {
-    let r = (v * 100.0).round() / 100.0;
+    let r = (v * 100.0 + 0.5).floor() / 100.0; // like Math.round
     if (r - r.round()).abs() < 0.0001 {
         format!("{}", r.round() as i64)
     } else {
@@ -265,115 +234,130 @@ fn truncate_text(text: &str, max_width: f64, font_size: f64) -> String {
     out
 }
 
-fn text_full(
-    x: f64,
-    y: f64,
-    content: &str,
-    fill: &str,
-    size: &str,
-    weight: &str,
-    anchor: Option<&str>,
-    spacing: Option<&str>,
-) -> String {
-    let mut attrs = format!("x=\"{}\" y=\"{}\"", num(x), num(y));
-    if let Some(a) = anchor {
-        attrs.push_str(&format!(" text-anchor=\"{}\"", a));
+struct Text<'a> {
+    fill: &'a str,
+    size: f64,
+    weight: u16,
+    anchor: &'a str,
+}
+
+const fn style(fill: &str, size: f64) -> Text<'_> {
+    Text {
+        fill,
+        size,
+        weight: 400,
+        anchor: "",
     }
-    attrs.push_str(&format!(
-        " fill=\"{}\" font-size=\"{}\" font-weight=\"{}\"",
-        fill, size, weight
-    ));
-    if let Some(sp) = spacing {
-        attrs.push_str(&format!(" letter-spacing=\"{}\"", sp));
+}
+
+impl Text<'_> {
+    const fn weight(mut self, weight: u16) -> Self {
+        self.weight = weight;
+        self
     }
-    format!("<text {}>{}</text>", attrs, escape(content))
-}
-
-fn text_tag(x: f64, y: f64, content: &str, fill: &str, size: &str, weight: &str) -> String {
-    text_full(x, y, content, fill, size, weight, None, None)
-}
-
-fn text_anchor(
-    x: f64,
-    y: f64,
-    content: &str,
-    fill: &str,
-    size: &str,
-    weight: &str,
-    anchor: &str,
-) -> String {
-    text_full(x, y, content, fill, size, weight, Some(anchor), None)
-}
-
-fn frame_defs(id: &str, t: Theme) -> String {
-    format!(
-        "<defs>\n    <linearGradient id=\"{}-bg\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n      <stop offset=\"0%\" stop-color=\"{}\"/>\n      <stop offset=\"100%\" stop-color=\"{}\"/>\n    </linearGradient>\n    <radialGradient id=\"{}-glow\" cx=\"18%\" cy=\"0%\" r=\"85%\">\n      <stop offset=\"0%\" stop-color=\"{}\" stop-opacity=\"{}\"/>\n      <stop offset=\"100%\" stop-color=\"{}\" stop-opacity=\"0\"/>\n    </radialGradient>\n  </defs>",
-        id, t.bg, t.bg2, id, t.accent, t.glow, t.accent
-    )
-}
-
-fn frame_rects(id: &str, width: f64, height: f64, hide_border: bool, t: Theme) -> String {
-    let border = if hide_border { "none" } else { t.border };
-    format!(
-        "<rect x=\"0.5\" y=\"0.5\" width=\"{}\" height=\"{}\" rx=\"14\" fill=\"url(#{}-bg)\"/>\n  <rect x=\"1\" y=\"1\" width=\"{}\" height=\"{}\" rx=\"13\" fill=\"url(#{}-glow)\"/>\n  <rect x=\"0.5\" y=\"0.5\" width=\"{}\" height=\"{}\" rx=\"14\" fill=\"none\" stroke=\"{}\" stroke-width=\"1\"/>\n  <rect x=\"18\" y=\"1\" width=\"{}\" height=\"1\" fill=\"#ffffff\" fill-opacity=\"0.08\"/>",
-        num(width - 1.0),
-        num(height - 1.0),
-        id,
-        num(width - 2.0),
-        num(height - 2.0),
-        id,
-        num(width - 1.0),
-        num(height - 1.0),
-        border,
-        num((width - 36.0).max(0.0))
-    )
-}
-
-fn brand_mark(x: f64, y: f64, t: Theme, size: f64) -> String {
-    let c = size / 2.0;
-    format!(
-        "<g transform=\"translate({},{})\">\n    <rect x=\"0.5\" y=\"0.5\" width=\"{}\" height=\"{}\" rx=\"{}\" fill=\"{}\" stroke=\"{}\"/>\n    <line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{}\" stroke-opacity=\"0.55\" stroke-width=\"1.5\" stroke-linecap=\"round\"/>\n    <circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{}\"/>\n    <circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"{}\"/>\n  </g>",
-        num(x),
-        num(y),
-        num(size - 1.0),
-        num(size - 1.0),
-        num(size * 0.28),
-        t.surface,
-        t.border,
-        num(size * 0.22),
-        num(c),
-        num(size * 0.78),
-        num(c),
-        t.accent,
-        num(c),
-        num(c),
-        num(size * 0.17),
-        t.icon,
-        num(c),
-        num(c),
-        num(size * 0.06),
-        t.surface
-    )
-}
-
-fn login_chip(right_x: f64, y: f64, login: &str, t: Theme) -> String {
-    if login.is_empty() {
-        return String::new();
+    fn end(mut self) -> Self {
+        self.anchor = "end";
+        self
     }
-    let label = format!("@{}", login);
-    let w = ((label.chars().count() as f64 * 5.4 + 18.0).round()).max(44.0);
-    let h = 22.0;
-    let x = right_x - w;
+    fn middle(mut self) -> Self {
+        self.anchor = "middle";
+        self
+    }
+    fn at(&self, x: f64, y: f64, content: &str) -> String {
+        let anchor = if self.anchor.is_empty() {
+            String::new()
+        } else {
+            format!(" text-anchor=\"{}\"", self.anchor)
+        };
+        format!(
+            "<text x=\"{}\" y=\"{}\"{} fill=\"{}\" font-size=\"{}\" font-weight=\"{}\">{}</text>",
+            num(x),
+            num(y),
+            anchor,
+            self.fill,
+            num(self.size),
+            self.weight,
+            escape(content)
+        )
+    }
+}
+
+fn hairline(x1: f64, y1: f64, x2: f64, y2: f64, t: Theme) -> String {
     format!(
-        "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"11\" fill=\"{}\" stroke=\"{}\"/>\n    {}",
-        num(x),
-        num(y),
-        num(w),
-        num(h),
-        t.surface,
-        t.border,
-        text_anchor(x + w / 2.0, y + 14.8, &label, t.muted, "9.5", "500", "middle")
+        "<path d=\"M{} {}L{} {}\" stroke=\"{}\"/>",
+        num(x1),
+        num(y1),
+        num(x2),
+        num(y2),
+        t.grid
     )
+}
+
+/// A ring filled clockwise from the top; `ratio` is 0 to 1.
+fn ring_meter(cx: f64, cy: f64, r: f64, ratio: f64, t: Theme) -> String {
+    let length = 2.0 * std::f64::consts::PI * r;
+    let (cx, cy) = (num(cx), num(cy));
+    let mut out = format!(
+        "<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{r}\" fill=\"none\" stroke=\"{}\" stroke-width=\"6\"/>",
+        t.track
+    );
+    if ratio > 0.0 {
+        out.push_str(&format!(
+            "<circle cx=\"{cx}\" cy=\"{cy}\" r=\"{r}\" fill=\"none\" stroke=\"{}\" stroke-width=\"6\" stroke-dasharray=\"{} {}\" stroke-linecap=\"round\" transform=\"rotate(-90 {cx} {cy})\"/>",
+            t.ring, num(ratio * length), num(length)
+        ));
+    }
+    out
+}
+
+/// Card title on the left, a quiet note (login, count) on the right.
+fn header(width: f64, title: &str, note: &str, t: Theme) -> String {
+    let note_w = match note.chars().count() {
+        0 => 0.0,
+        n => n as f64 * 6.0 + 16.0,
+    };
+    let title = truncate_text(title, width - 44.0 - note_w, 15.0);
+    let mut out = style(t.title, 15.0).weight(600).at(22.0, 34.0, &title);
+    if !note.is_empty() {
+        out.push_str(&style(t.muted, 11.0).end().at(width - 22.0, 34.0, note));
+    }
+    out
+}
+
+struct Frame<'a> {
+    id: &'a str,
+    width: f64,
+    height: f64,
+    title: &'a str,
+    aria: &'a str,
+    hide_border: bool,
+    t: Theme,
+}
+
+impl Frame<'_> {
+    /// The surface every card sits on: soft vertical shade, hairline rim, round corners.
+    fn card(&self, body: &str) -> String {
+        let (w, h, id, t) = (num(self.width), num(self.height), self.id, self.t);
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\" role=\"img\" aria-label=\"{}\" font-family=\"{FONT_FAMILY}\">\n<title>{}</title>\n<defs><linearGradient id=\"{id}-bg\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{}\"/><stop offset=\"1\" stop-color=\"{}\"/></linearGradient></defs>\n<rect width=\"{w}\" height=\"{h}\" rx=\"22\" fill=\"url(#{id}-bg)\"/>\n<rect x=\"0.5\" y=\"0.5\" width=\"{}\" height=\"{}\" rx=\"21.5\" fill=\"none\" stroke=\"{}\" stroke-width=\"1\"/>\n{body}\n</svg>",
+            escape(self.aria),
+            escape(self.title),
+            t.bg,
+            t.bg2,
+            num(self.width - 1.0),
+            num(self.height - 1.0),
+            if self.hide_border { "none" } else { t.border },
+        )
+    }
+
+    fn empty(&self, message: &str) -> String {
+        let text = style(self.t.muted, 12.0).middle();
+        self.card(&format!(
+            "{}{}",
+            header(self.width, self.title, "", self.t),
+            text.at(self.width / 2.0, self.height / 2.0 + 16.0, message)
+        ))
+    }
 }
 
 fn name_of(stats: &Value) -> &str {
@@ -394,82 +378,38 @@ fn login_of(stats: &Value) -> &str {
     stats.get("login").and_then(Value::as_str).unwrap_or("")
 }
 
-fn empty_card(
-    id: &str,
-    width: f64,
-    height: f64,
-    title: &str,
-    message: &str,
-    t: Theme,
-    hide_border: bool,
-    aria: &str,
-) -> String {
-    let content_y = 52.0;
-    let content_h = height - content_y - 16.0;
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\" font-family=\"{}\">\n  <title>{}</title>\n  {}\n  {}\n  {}\n  {}\n  <rect x=\"20\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"12\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.7\"/>\n  {}\n</svg>",
-        num(width),
-        num(height),
-        num(width),
-        num(height),
-        escape(aria),
-        FONT_FAMILY,
-        escape(title),
-        frame_defs(id, t),
-        frame_rects(id, width, height, hide_border, t),
-        brand_mark(20.0, 14.0, t, 26.0),
-        text_tag(54.0, 33.0, title, t.title, "16", "600"),
-        num(content_y),
-        num(width - 40.0),
-        num(content_h),
-        t.surface,
-        t.border,
-        text_anchor(
-            width / 2.0,
-            content_y + content_h / 2.0 + 4.0,
-            message,
-            t.muted,
-            "11.5",
-            "400",
-            "middle"
-        )
-    )
+/// "@login", or nothing when it is unknown.
+fn login_note(stats: &Value) -> String {
+    match login_of(stats) {
+        "" => String::new(),
+        login => format!("@{login}"),
+    }
 }
 
 const ICON_STAR: &str = "<path fill=\"currentColor\" d=\"M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z\"/>";
-const ICON_COMMITS: &str = "<path fill=\"currentColor\" d=\"M1.643 3.143 .75.75V0h.5v.75l.9 2.393A5.002 5.002 0 0 1 10.5 6.5a5 5 0 0 1-9.5 2.143A.75.75 0 0 1 2 8.5a3.5 3.5 0 1 0 5.5-2.857A.75.75 0 0 1 8 5.25 5.002 5.002 0 0 1 1.643 3.143Z\"/><path fill=\"currentColor\" d=\"M7.5 1.75a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 0 1.5h-.75v8.5a.75.75 0 0 1-1.5 0V2.5h-.75a.75.75 0 0 1-.75-.75Z\"/>";
+const ICON_COMMITS: &str = "<path fill=\"currentColor\" d=\"M11.93 8.5a4.002 4.002 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4.002 4.002 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z\"/>";
 const ICON_PRS: &str = "<path fill=\"currentColor\" d=\"M1.5 3.25a2.25 2.25 0 1 1 3 2.122v5.256a2.251 2.251 0 1 1-1.5 0V5.372A2.25 2.25 0 0 1 1.5 3.25Zm5.677-.177L9.573.677A.25.25 0 0 1 10 .854V2.5h1A2.5 2.5 0 0 1 13.5 5v5.628a2.251 2.251 0 1 1-1.5 0V5a1 1 0 0 0-1-1h-1v1.646a.25.25 0 0 1-.427.177L7.177 3.427a.25.25 0 0 1 0-.354ZM3.75 2.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm0 9.5a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5Zm8.25.75a.75.75 0 1 0 1.5 0 .75.75 0 0 0-1.5 0Z\"/>";
-const ICON_ISSUES: &str = "<path fill=\"currentColor\" d=\"M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm9-3a1 1 0 1 1-2 0 1 1 0 0 1 2 0ZM6.92 6.085a.75.75 0 0 1 .904.37l.001.002.002.004.007.016.026.058c.02.044.049.105.084.183a4.46 4.46 0 0 0 .268.538c.202.356.47.762.756 1.07.285.307.557.508.704.586A.75.75 0 0 1 9 9.25v.753a.75.75 0 0 1-1.5 0V9.15a3.66 3.66 0 0 1-.45-.372 5.08 5.08 0 0 1-.677-.95 5.3 5.3 0 0 1-.318-.652l-.025-.056-.008-.017-.002-.004v-.002A.75.75 0 0 1 6.92 6.085Z\"/>";
-const ICON_MERGED: &str = "<path fill=\"currentColor\" d=\"M5.45 5.154A4.25 4.25 0 0 0 9.25 7.5h1.378a2.251 2.251 0 1 1 0 1.5H9.25A5.75 5.75 0 0 1 4 3.75v-.955a2.25 2.25 0 1 1 1.5 0V5.154ZM4.25 13a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm8.5-9.25a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5ZM5.078 15.25a.75.75 0 0 1 .75-.75h5.844a.75.75 0 0 1 0 1.5H5.828a.75.75 0 0 1-.75-.75Z\"/>";
-const ICON_REVIEWS: &str = "<path fill=\"currentColor\" d=\"M1.679 7.932c.172-.174.4-.338.68-.486.55-.288 1.305-.493 2.141-.493s1.59.205 2.141.493c.28.148.508.312.68.487.163.166.276.338.276.568 0 .23-.113.402-.276.568-.172.174-.4.338-.68.486-.55.288-1.305.493-2.141.493s-1.59-.205-2.141-.493a2.8 2.8 0 0 1-.68-.487C1.516 8.902 1.4 8.73 1.4 8.5c0-.23.116-.402.279-.568ZM8 9.5a1 1 0 1 0 0-2 1 1 0 1 0 0 2Z\"/><path fill=\"currentColor\" d=\"M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z\"/>";
+const ICON_ISSUES: &str = "<path fill=\"currentColor\" d=\"M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z\"/><path fill=\"currentColor\" d=\"M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z\"/>";
+const ICON_MERGED: &str = "<path fill=\"currentColor\" d=\"M5.45 5.154A4.25 4.25 0 0 0 9.25 7.5h1.378a2.251 2.251 0 1 1 0 1.5H9.25A5.734 5.734 0 0 1 5 7.123v3.505a2.25 2.25 0 1 1-1.5 0V5.372a2.25 2.25 0 1 1 1.95-.218ZM4.25 13.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5Zm8.5-4.5a.75.75 0 1 0 0-1.5.75.75 0 0 0 0 1.5ZM5 3.25a.75.75 0 1 0-1.5 0 .75.75 0 0 0 1.5 0Z\"/>";
+const ICON_REVIEWS: &str = "<path fill=\"currentColor\" d=\"M8 2c1.981 0 3.671.992 4.933 2.078 1.27 1.091 2.187 2.345 2.637 3.023a1.62 1.62 0 0 1 0 1.798c-.45.678-1.367 1.932-2.637 3.023C11.67 13.008 9.981 14 8 14c-1.981 0-3.671-.992-4.933-2.078C1.797 10.83.88 9.576.43 8.898a1.62 1.62 0 0 1 0-1.798c.45-.677 1.367-1.931 2.637-3.022C4.33 2.992 6.019 2 8 2ZM1.679 7.932a.12.12 0 0 0 0 .136c.411.622 1.241 1.75 2.366 2.717C5.176 11.758 6.527 12.5 8 12.5c1.473 0 2.825-.742 3.955-1.715 1.124-.967 1.954-2.096 2.366-2.717a.12.12 0 0 0 0-.136c-.412-.621-1.242-1.75-2.366-2.717C10.824 4.242 9.473 3.5 8 3.5c-1.473 0-2.825.742-3.955 1.715-1.124.967-1.954 2.096-2.366 2.717ZM8 10a2 2 0 1 1-.001-3.999A2 2 0 0 1 8 10Z\"/>";
 const ICON_CONTRIBS: &str = "<path fill=\"currentColor\" d=\"M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.495 2.495 0 0 1 2 11.5Zm10.5-1V1.5h-8a1 1 0 0 0-1 1v6.708A2.486 2.486 0 0 1 4.5 9h8ZM5 12.25a.25.25 0 0 1 .25-.25h3.5a.25.25 0 0 1 .25.25v3.25a.25.25 0 0 1-.4.2l-1.45-1.087a.249.249 0 0 0-.3 0L5.4 15.7a.25.25 0 0 1-.4-.2Z\"/>";
 const ICON_FOLLOWERS: &str = "<path fill=\"currentColor\" d=\"M2 5.5a3.5 3.5 0 1 1 5.898 2.549 5.508 5.508 0 0 1 3.034 4.084.75.75 0 1 1-1.482.235 4.001 4.001 0 0 0-7.9 0 .75.75 0 0 1-1.482-.236A5.507 5.507 0 0 1 3.102 8.05 3.493 3.493 0 0 1 2 5.5ZM11 4a3.001 3.001 0 0 1 2.22 5.018 5.01 5.01 0 0 1 2.56 3.012.749.749 0 0 1-.885.954.752.752 0 0 1-.549-.514 3.507 3.507 0 0 0-2.522-2.372.75.75 0 0 1-.574-.73v-.352a.75.75 0 0 1 .416-.672A1.5 1.5 0 0 0 11 5.5.75.75 0 0 1 11 4Zm-5.5-.5a2 2 0 1 0-.001 3.999A2 2 0 0 0 5.5 3.5Z\"/>";
-const ICON_BOLT: &str = "<path fill=\"currentColor\" d=\"M9.2 1 3 9.1h3.6L6.3 15 12.5 6.9H8.9L9.2 1Z\"/>";
 
-fn icon_path_svg(path: &str, color: &str, x: f64, y: f64, size: f64) -> String {
-    format!(
-        "<g transform=\"translate({},{})\" style=\"color:{}\">\n    <svg width=\"{}\" height=\"{}\" viewBox=\"0 0 16 16\">{}</svg>\n  </g>",
-        num(x),
-        num(y),
-        color,
-        num(size),
-        num(size),
-        path
-    )
-}
-
-fn stat_icon(name: &str, color: &str, x: f64, y: f64, size: f64) -> String {
+fn stat_icon(name: &str, color: &str, x: f64, y: f64) -> String {
     let path = match name {
         "commits" => ICON_COMMITS,
         "prs" => ICON_PRS,
-        "issues" | "issues_closed" => ICON_ISSUES,
+        "issues" => ICON_ISSUES,
         "merged" => ICON_MERGED,
         "reviews" => ICON_REVIEWS,
         "contribs" => ICON_CONTRIBS,
         "followers" => ICON_FOLLOWERS,
         _ => ICON_STAR,
     };
-    icon_path_svg(path, color, x, y, size)
+    format!(
+        "<g transform=\"translate({},{})\" style=\"color:{}\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 16 16\">{}</svg></g>",
+        num(x), num(y), color, path
+    )
 }
 
 pub fn render_stats(stats: &Value, options: &Value) -> String {
@@ -480,7 +420,6 @@ pub fn render_stats(stats: &Value, options: &Value) -> String {
         _ => true,
     };
     let hide_rank = bool_opt(options, "hide_rank");
-    let hide_border = bool_opt(options, "hide_border");
 
     let hide: Vec<&str> = str_opt(options, "hide")
         .split(',')
@@ -504,15 +443,60 @@ pub fn render_stats(stats: &Value, options: &Value) -> String {
     ];
 
     let rows: Vec<(&str, &str, String, &str)> = vec![
-        ("stars", "Total Stars", format_value(stats.get("totalStars")), "star"),
-        ("commits", "Total Commits", format_value(stats.get("totalCommits")), "commits"),
-        ("prs", "Total PRs", format_value(stats.get("totalPRs")), "prs"),
-        ("prs_merged", "PRs Merged", format_value(stats.get("mergedPRs")), "merged"),
-        ("issues", "Total Issues", format_value(stats.get("totalIssues")), "issues"),
-        ("issues_closed", "Issues Closed", format_value(stats.get("closedIssues")), "issues"),
-        ("reviews", "Code Reviews", format_value(stats.get("totalReviews")), "reviews"),
-        ("contribs", "Contributed to", format_value(stats.get("contributedTo")), "contribs"),
-        ("followers", "Followers", format_value(stats.get("followers")), "followers"),
+        (
+            "stars",
+            "Total Stars",
+            format_value(stats.get("totalStars")),
+            "star",
+        ),
+        (
+            "commits",
+            "Total Commits",
+            format_value(stats.get("totalCommits")),
+            "commits",
+        ),
+        (
+            "prs",
+            "Total PRs",
+            format_value(stats.get("totalPRs")),
+            "prs",
+        ),
+        (
+            "prs_merged",
+            "PRs Merged",
+            format_value(stats.get("mergedPRs")),
+            "merged",
+        ),
+        (
+            "issues",
+            "Total Issues",
+            format_value(stats.get("totalIssues")),
+            "issues",
+        ),
+        (
+            "issues_closed",
+            "Issues Closed",
+            format_value(stats.get("closedIssues")),
+            "issues",
+        ),
+        (
+            "reviews",
+            "Code Reviews",
+            format_value(stats.get("totalReviews")),
+            "reviews",
+        ),
+        (
+            "contribs",
+            "Contributed to",
+            format_value(stats.get("contributedTo")),
+            "contribs",
+        ),
+        (
+            "followers",
+            "Followers",
+            format_value(stats.get("followers")),
+            "followers",
+        ),
     ];
     let visible: Vec<_> = rows
         .into_iter()
@@ -524,201 +508,103 @@ pub fn render_stats(stats: &Value, options: &Value) -> String {
     let title = format!("{}'s GitHub Stats", name);
     let width = 420.0;
 
+    let mut frame = Frame {
+        id: "cw-stats",
+        width,
+        height: 208.0,
+        title: &title,
+        aria: &title,
+        hide_border: bool_opt(options, "hide_border"),
+        t,
+    };
     if visible.is_empty() {
-        return empty_card(
-            "cw-stats",
-            width,
-            208.0,
-            &title,
-            "No stats to display for this profile yet.",
-            t,
-            hide_border,
-            &title,
-        );
+        return frame.empty("No stats to display for this profile yet.");
     }
 
-    let mut height = 208.0;
-    let mut body = String::new();
+    let left = 22.0;
+    let muted = style(t.muted, 10.5);
+    let mut body = header(width, &title, &login_note(stats), t);
 
     if hide_rank {
-        let pad_x = 20.0;
-        let gap = 8.0;
-        let cols = 4usize;
-        let tile_w = (width - pad_x * 2.0 - gap * (cols as f64 - 1.0)) / cols as f64;
-        let tile_h = 64.0;
-        let start_y = 56.0;
-        let row_count = ((visible.len() + cols - 1) / cols).max(2);
-        if row_count > 2 {
-            height = start_y + row_count as f64 * tile_h + (row_count as f64 - 1.0) * gap + 16.0;
-        }
+        // Four columns of number over label, split by hairlines.
+        let cols = 4;
+        let col_w = (width - left * 2.0) / cols as f64;
+        let row_h = 72.0;
+        let start_y = 54.0;
+        let row_count = visible.len().div_ceil(cols).max(2);
+        frame.height = start_y + row_count as f64 * row_h + 10.0;
         for (i, (_, label, value, icon)) in visible.iter().enumerate() {
             let col = i % cols;
-            let r = i / cols;
-            let x = pad_x + col as f64 * (tile_w + gap);
-            let y = start_y + r as f64 * (tile_h + gap);
-            let value_size = fit_font_size(value, tile_w - 20.0, 18.0, 13.0);
-            body.push_str(&format!(
-                "\n      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"11\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.75\"/>\n      {}\n      {}\n      {}",
-                num(x),
-                num(y),
-                num(tile_w),
-                num(tile_h),
-                t.surface,
-                t.border,
-                if show_icons {
-                    stat_icon(icon, t.icon, x + 10.0, y + 9.0, 13.0)
-                } else {
-                    String::new()
-                },
-                text_tag(
-                    x + 10.0,
-                    if show_icons { y + 40.0 } else { y + 35.0 },
-                    value,
-                    t.text,
-                    &num(value_size),
-                    "700"
-                ),
-                text_tag(
-                    x + 10.0,
-                    if show_icons { y + 55.0 } else { y + 51.0 },
-                    label,
-                    t.muted,
-                    "9.5",
-                    "500"
-                )
-            ));
+            let y = start_y + (i / cols) as f64 * row_h;
+            let x = left + col as f64 * col_w + if col > 0 { 12.0 } else { 0.0 };
+            let top = if show_icons { y + 6.0 } else { y - 4.0 };
+            if col == 0 && i > 0 {
+                body.push_str(&hairline(left, y, width - left, y, t));
+            }
+            if col > 0 {
+                body.push_str(&hairline(x - 12.0, y + 12.0, x - 12.0, y + row_h - 12.0, t));
+            }
+            if show_icons {
+                body.push_str(&stat_icon(icon, t.muted, x, y + 9.0));
+            }
+            let size = fit_font_size(value, col_w - 16.0, 20.0, 13.0);
+            body.push_str(&style(t.text, size).weight(600).at(x, top + 36.0, value));
+            body.push_str(&muted.at(x, top + 52.0, label));
         }
     } else {
-        let pad_x = 20.0;
-        let gap = 6.0;
-        let cols = 2usize;
-        let tile_w = 133.0;
-        let tile_h = 29.5;
-        let start_y = 56.0;
-        let row_count = ((visible.len() + 1) / 2).max(4);
-        if row_count > 4 {
-            height = start_y + row_count as f64 * tile_h + (row_count as f64 - 1.0) * gap + 16.0;
-        }
+        // Two columns of label and value, with the rank ring beside them.
+        let col_w = 128.0;
+        let gap = 20.0;
+        let row_h = 35.5;
+        let start_y = 50.0;
+        let row_count = visible.len().div_ceil(2).max(4) as f64;
+        frame.height = start_y + row_count * row_h + 16.0;
         for (i, (_, label, value, icon)) in visible.iter().enumerate() {
-            let col = i % cols;
-            let r = i / cols;
-            let x = pad_x + col as f64 * (tile_w + gap);
-            let y = start_y + r as f64 * (tile_h + gap);
-            let value_size = fit_font_size(value, 48.0, 12.5, 9.5);
-            let label_x = if show_icons { x + 27.0 } else { x + 9.0 };
-            body.push_str(&format!(
-                "\n      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"9\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.75\"/>\n      {}\n      {}\n      {}",
-                num(x),
-                num(y),
-                num(tile_w),
-                num(tile_h),
-                t.surface,
-                t.border,
-                if show_icons {
-                    stat_icon(icon, t.icon, x + 9.0, y + 8.5, 13.0)
-                } else {
-                    String::new()
-                },
-                text_tag(label_x, y + 18.8, label, t.muted, "9.2", "500"),
-                text_anchor(
-                    x + tile_w - 9.0,
-                    y + 19.2,
-                    value,
-                    t.text,
-                    &num(value_size),
-                    "700",
-                    "end"
-                )
-            ));
+            let x = left + (i % 2) as f64 * (col_w + gap);
+            let y = start_y + (i / 2) as f64 * row_h;
+            if i > 1 {
+                body.push_str(&hairline(x, y, x + col_w, y, t));
+            }
+            if show_icons {
+                body.push_str(&stat_icon(icon, t.muted, x, y + 12.0));
+            }
+            let label_x = if show_icons { x + 18.0 } else { x };
+            body.push_str(&muted.at(label_x, y + 22.0, label));
+            let size = fit_font_size(value, 44.0, 13.0, 9.5);
+            body.push_str(
+                &style(t.text, size)
+                    .weight(600)
+                    .end()
+                    .at(x + col_w, y + 22.5, value),
+            );
         }
 
-        let panel_x = 304.0;
-        let panel_w = 96.0;
-        let panel_y = 56.0;
-        let panel_h = height - panel_y - 16.0;
-        let cx = panel_x + panel_w / 2.0;
-        let cy = panel_y + panel_h / 2.0 - 12.0;
-        let r = 34.0;
-        let circumference = 2.0 * std::f64::consts::PI * r;
+        let cx = 352.0;
+        let cy = start_y + row_count * row_h / 2.0 - 8.0;
         let rank = stats.get("rank");
-        let level = rank
-            .and_then(|v| v.get("level"))
-            .map(|v| s_of(Some(v)))
+        let level = Some(s_of(rank.and_then(|v| v.get("level"))))
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "C".to_string());
-        let score = rank
-            .and_then(|v| v.get("score"))
-            .map(|v| n_of(Some(v)))
-            .unwrap_or(0.0)
-            .clamp(0.0, 100.0);
-        let dash = score / 100.0 * circumference;
-        let letter_size = fit_font_size(&level, 48.0, 23.0, 16.0);
-        body.push_str(&format!(
-            "\n    <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"12\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.85\"/>\n    <circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"5\"/>\n    {}\n    {}\n    {}\n    {}",
-            num(panel_x),
-            num(panel_y),
-            num(panel_w),
-            num(panel_h),
-            t.surface,
-            t.border,
-            num(cx),
-            num(cy),
-            num(r),
-            t.border,
-            if dash > 0.0 {
-                format!(
-                    "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"5\" stroke-dasharray=\"{} {}\" stroke-linecap=\"round\" transform=\"rotate(-90 {} {})\"/>",
-                    num(cx),
-                    num(cy),
-                    num(r),
-                    t.ring,
-                    num(dash),
-                    num(circumference),
-                    num(cx),
-                    num(cy)
-                )
-            } else {
-                String::new()
-            },
-            text_anchor(cx, cy + 5.0, &level, t.accent2, &num(letter_size), "700", "middle"),
-            text_anchor(
-                cx,
-                cy + 21.0,
-                &format!("{}", score.round() as i64),
-                t.muted,
-                "8.5",
-                "500",
-                "middle"
-            ),
-            text_full(
-                cx,
-                panel_y + panel_h - 18.0,
-                "Rank",
-                t.muted,
-                "10.5",
-                "600",
-                Some("middle"),
-                Some("0.4")
-            )
-        ));
+            .unwrap_or_else(|| "—".to_string());
+        let score = n_of(rank.and_then(|v| v.get("score"))).clamp(0.0, 100.0);
+        let size = fit_font_size(&level, 52.0, 27.0, 16.0);
+        body.push_str(&ring_meter(cx, cy, 38.0, score / 100.0, t));
+        body.push_str(
+            &style(t.text, size)
+                .weight(500)
+                .middle()
+                .at(cx, cy + 6.0, &level),
+        );
+        if level != "—" {
+            body.push_str(
+                &style(t.muted, 10.0)
+                    .middle()
+                    .at(cx, cy + 21.0, &num(score.round())),
+            );
+        }
+        body.push_str(&style(t.muted, 10.5).middle().at(cx, cy + 62.0, "Rank"));
     }
 
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\" font-family=\"{}\">\n  <title>{}</title>\n  {}\n  {}\n  {}\n  {}\n  {}\n  {}\n</svg>",
-        num(width),
-        num(height),
-        num(width),
-        num(height),
-        escape(&title),
-        FONT_FAMILY,
-        escape(&title),
-        frame_defs("cw-stats", t),
-        frame_rects("cw-stats", width, height, hide_border, t),
-        brand_mark(20.0, 14.0, t, 26.0),
-        text_tag(54.0, 33.0, &title, t.title, "16", "600"),
-        login_chip(width - 20.0, 16.0, login_of(stats), t),
-        body
-    )
+    frame.card(&body)
 }
 
 struct Lang {
@@ -730,8 +616,6 @@ struct Lang {
 
 pub fn render_languages(stats: &Value, options: &Value) -> String {
     let t = theme(options);
-    let hide_border = bool_opt(options, "hide_border");
-    let layout = str_opt(options, "layout");
     let all = stats
         .get("topLanguages")
         .and_then(Value::as_array)
@@ -770,223 +654,108 @@ pub fn render_languages(stats: &Value, options: &Value) -> String {
     let title = "Most Used Languages";
     let width = 420.0;
 
+    let mut frame = Frame {
+        id: "cw-langs",
+        width,
+        height: 150.0,
+        title,
+        aria: title,
+        hide_border: bool_opt(options, "hide_border"),
+        t,
+    };
     if langs.is_empty() {
-        return empty_card(
-            "cw-langs",
-            width,
-            150.0,
-            title,
-            "No public language data for this profile.",
-            t,
-            hide_border,
-            title,
-        );
+        return frame.empty("No public language data for this profile.");
     }
+    let mut body = header(width, title, &format!("{} langs", langs.len()), t);
 
-    let chip_label = format!("{} langs", langs.len());
-    let chip_w = ((chip_label.chars().count() as f64 * 5.4 + 18.0).round()).max(44.0);
-    let header = format!(
-        "{}\n  {}\n  <rect x=\"{}\" y=\"16\" width=\"{}\" height=\"22\" rx=\"11\" fill=\"{}\" stroke=\"{}\"/>\n  {}",
-        brand_mark(20.0, 14.0, t, 26.0),
-        text_tag(54.0, 33.0, title, t.title, "16", "600"),
-        num(width - 20.0 - chip_w),
-        num(chip_w),
-        t.surface,
-        t.border,
-        text_anchor(
-            width - 20.0 - chip_w / 2.0,
-            30.8,
-            &chip_label,
-            t.muted,
-            "9.5",
-            "500",
-            "middle"
-        )
-    );
-
-    let top = &langs[0];
-
-    if layout == "compact" {
-        let rows = (langs.len() + 1) / 2;
-        let tile_h = 38.0;
-        let row_gap = 10.0;
-        let total_h = rows as f64 * tile_h + (rows as f64 - 1.0) * row_gap;
-        let height = (74.0 + total_h).max(208.0);
-        let avail_h = height - 74.0;
-        let start_y = 54.0 + (avail_h - total_h) / 2.0;
-        let cx = 100.0;
-        let cy = 54.0 + avail_h / 2.0;
-        let r = 48.0;
-        let stroke_w = 15.0;
-        let circumference = 2.0 * std::f64::consts::PI * r;
-
-        let mut segments = format!(
-            "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"/>",
-            num(cx),
-            num(cy),
-            num(r),
-            t.surface2,
-            num(stroke_w)
-        );
+    if str_opt(options, "layout") == "compact" {
+        // One donut for the split, a plain two-column key for the names.
+        let row_h = 46.0;
+        let rows = langs.len().div_ceil(2) as f64;
+        frame.height = (64.0 + rows * 48.0).max(208.0);
+        let cy = 52.0 + (frame.height - 70.0) / 2.0;
+        let cx = 94.0;
+        let r = 50.0;
+        let length = 2.0 * std::f64::consts::PI * r;
+        body.push_str(&format!(
+            "<circle cx=\"{cx}\" cy=\"{}\" r=\"{r}\" fill=\"none\" stroke=\"{}\" stroke-width=\"12\"/>",
+            num(cy), t.track
+        ));
         let mut offset = 0.0;
         for lang in &langs {
-            let seg_len = lang.percent / 100.0 * circumference;
-            if seg_len <= 0.0 {
+            let part = lang.percent / 100.0 * length;
+            if part <= 0.0 {
                 continue;
             }
-            let gap = 1.5_f64.min(seg_len * 0.15);
-            let dash = (seg_len - gap).max(0.0);
-            segments.push_str(&format!(
-                "\n      <circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{}\" stroke-dasharray=\"{} {}\" stroke-dashoffset=\"{}\" transform=\"rotate(-90 {} {})\"/>",
-                num(cx),
-                num(cy),
-                num(r),
-                lang.color,
-                num(stroke_w),
-                num(dash),
-                num(circumference),
-                num(-offset),
-                num(cx),
-                num(cy)
+            let dash = part - (part * 0.15).min(2.0);
+            body.push_str(&format!(
+                "<circle cx=\"{cx}\" cy=\"{}\" r=\"{r}\" fill=\"none\" stroke=\"{}\" stroke-width=\"12\" stroke-dasharray=\"{} {}\" stroke-dashoffset=\"{}\" transform=\"rotate(-90 {cx} {})\"/>",
+                num(cy), lang.color, num(dash), num(length), num(-offset), num(cy)
             ));
-            offset += seg_len;
+            offset += part;
         }
-
-        let center_pct = format!("{}%", top.percent.round() as i64);
-        let center_name = truncate_text(&top.name, 72.0, 9.0);
-        let donut = format!(
-            "{}\n    {}\n    {}",
-            segments,
-            text_anchor(cx, cy + 2.0, &center_pct, t.accent2, "21", "700", "middle"),
-            text_anchor(cx, cy + 17.0, &center_name, t.muted, "9", "500", "middle")
+        let share = format!("{}%", num(langs[0].percent.round()));
+        body.push_str(
+            &style(t.text, 22.0)
+                .weight(500)
+                .middle()
+                .at(cx, cy + 4.0, &share),
         );
+        let name = truncate_text(&langs[0].name, 76.0, 10.0);
+        body.push_str(&style(t.muted, 10.0).middle().at(cx, cy + 19.0, &name));
 
-        let left = 178.0;
-        let right = 400.0;
-        let col_gap = 8.0;
-        let tile_w = (right - left - col_gap) / 2.0;
-        let track_w = tile_w - 10.0 - 9.0 - 28.0 - 5.0;
-        let mut legend = String::new();
+        let start_y = cy - rows * row_h / 2.0;
         for (i, lang) in langs.iter().enumerate() {
-            let col = i % 2;
-            let row = i / 2;
-            let x = left + col as f64 * (tile_w + col_gap);
-            let y = start_y + row as f64 * (tile_h + row_gap);
-            let is_top = i == 0;
-            let name = truncate_text(&lang.name, tile_w - 29.0, 10.0);
-            let bar_w: f64 = (if lang.percent > 0.0 { 2.0_f64 } else { 0.0_f64 })
-                .max(track_w * lang.percent / 100.0);
-            legend.push_str(&format!(
-                "\n      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"9\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"{}\"/>\n      <circle cx=\"{}\" cy=\"{}\" r=\"3.5\" fill=\"{}\"/>\n      {}\n      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"4\" rx=\"2\" fill=\"{}\" fill-opacity=\"0.65\"/>\n      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"4\" rx=\"2\" fill=\"{}\"/>\n      {}",
-                num(x),
-                num(y),
-                num(tile_w),
-                num(tile_h),
-                t.surface,
-                if is_top { t.accent2 } else { t.border },
-                if is_top { "0.55" } else { "0.7" },
-                num(x + 11.0),
-                num(y + 13.0),
-                lang.color,
-                text_tag(x + 20.0, y + 16.5, &name, t.text, "10", "600"),
-                num(x + 10.0),
-                num(y + 22.0),
-                num(track_w),
-                t.border,
-                num(x + 10.0),
-                num(y + 22.0),
-                num(bar_w),
-                lang.color,
-                text_anchor(
-                    x + tile_w - 9.0,
-                    y + 27.2,
-                    &format!("{}%", lang.raw_percent),
-                    if is_top { t.accent2 } else { t.muted },
-                    "8.5",
-                    "500",
-                    "end"
-                )
+            let x = 180.0 + (i % 2) as f64 * 114.0;
+            let y = start_y + (i / 2) as f64 * row_h;
+            body.push_str(&format!(
+                "<circle cx=\"{}\" cy=\"{}\" r=\"4\" fill=\"{}\"/>",
+                num(x + 4.0),
+                num(y + 15.0),
+                lang.color
+            ));
+            let name = truncate_text(&lang.name, 89.0, 12.0);
+            body.push_str(
+                &style(t.text, 12.0)
+                    .weight(500)
+                    .at(x + 15.0, y + 19.0, &name),
+            );
+            let share = format!("{}%", lang.raw_percent);
+            body.push_str(&style(t.muted, 11.0).at(x + 15.0, y + 34.0, &share));
+        }
+        return frame.card(&body);
+    }
+
+    // Normal layout: one bar per language.
+    frame.height = 54.0 + langs.len() as f64 * 46.0 + 10.0;
+    let track_w = width - 44.0;
+    for (i, lang) in langs.iter().enumerate() {
+        let y = 54.0 + i as f64 * 46.0;
+        let min_w: f64 = if lang.percent > 0.0 { 6.0 } else { 0.0 };
+        let name = truncate_text(&lang.name, 280.0, 12.5);
+        body.push_str(&style(t.text, 12.5).weight(500).at(22.0, y + 17.0, &name));
+        let share = format!("{}%", lang.raw_percent);
+        body.push_str(
+            &style(t.muted, 11.5)
+                .end()
+                .at(width - 22.0, y + 17.0, &share),
+        );
+        for (w, color) in [
+            (track_w, t.track),
+            (
+                min_w.max(track_w * lang.percent / 100.0),
+                lang.color.as_str(),
+            ),
+        ] {
+            body.push_str(&format!(
+                "<rect x=\"22\" y=\"{}\" width=\"{}\" height=\"6\" rx=\"3\" fill=\"{}\"/>",
+                num(y + 25.0),
+                num(w),
+                color
             ));
         }
-
-        return format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\" font-family=\"{}\">\n  <title>{}</title>\n  {}\n  {}\n  {}\n  {}\n  {}\n</svg>",
-            num(width),
-            num(height),
-            num(width),
-            num(height),
-            escape(title),
-            FONT_FAMILY,
-            escape(title),
-            frame_defs("cw-langs", t),
-            frame_rects("cw-langs", width, height, hide_border, t),
-            header,
-            donut,
-            legend
-        );
     }
-
-    let tile_h = 38.0;
-    let gap = 8.0;
-    let start_y = 54.0;
-    let height = start_y + langs.len() as f64 * tile_h + (langs.len() as f64 - 1.0) * gap + 18.0;
-    let tile_x = 20.0;
-    let tile_w = 380.0;
-    let track_x = 47.0;
-    let track_w = 339.0;
-    let mut body = String::new();
-    for (i, lang) in langs.iter().enumerate() {
-        let y = start_y + i as f64 * (tile_h + gap);
-        let is_top = i == 0;
-        let name = truncate_text(&lang.name, 280.0, 12.0);
-        let bar_w: f64 = (if lang.percent > 0.0 { 3.0_f64 } else { 0.0_f64 })
-            .max(track_w * lang.percent / 100.0);
-        body.push_str(&format!(
-            "\n      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"10\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"{}\"/>\n      <circle cx=\"34\" cy=\"{}\" r=\"4.5\" fill=\"{}\"/>\n      {}\n      {}\n      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"5\" rx=\"2.5\" fill=\"{}\" fill-opacity=\"0.65\"/>\n      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"5\" rx=\"2.5\" fill=\"{}\"/>",
-            num(tile_x),
-            num(y),
-            num(tile_w),
-            num(tile_h),
-            t.surface,
-            if is_top { t.accent2 } else { t.border },
-            if is_top { "0.5" } else { "0.7" },
-            num(y + 13.0),
-            lang.color,
-            text_tag(track_x, y + 17.0, &name, t.text, "12", "600"),
-            text_anchor(
-                386.0,
-                y + 17.0,
-                &format!("{}%", lang.raw_percent),
-                if is_top { t.accent2 } else { t.muted },
-                "11",
-                "500",
-                "end"
-            ),
-            num(track_x),
-            num(y + 24.0),
-            num(track_w),
-            t.border,
-            num(track_x),
-            num(y + 24.0),
-            num(bar_w),
-            lang.color
-        ));
-    }
-
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\" font-family=\"{}\">\n  <title>{}</title>\n  {}\n  {}\n  {}\n  {}\n</svg>",
-        num(width),
-        num(height),
-        num(width),
-        num(height),
-        escape(title),
-        FONT_FAMILY,
-        escape(title),
-        frame_defs("cw-langs", t),
-        frame_rects("cw-langs", width, height, hide_border, t),
-        header,
-        body
-    )
+    frame.card(&body)
 }
 
 fn format_date_range(start: Option<&Value>, end: Option<&Value>) -> String {
@@ -1003,11 +772,7 @@ fn format_date_range(start: Option<&Value>, end: Option<&Value>) -> String {
         let month = parts[1].parse::<usize>().unwrap_or(1).saturating_sub(1);
         let day = parts[2].trim_start_matches('0');
         let day = if day.is_empty() { "0" } else { day };
-        let label = format!(
-            "{} {}",
-            MONTHS.get(month).copied().unwrap_or("Jan"),
-            day
-        );
+        let label = format!("{} {}", MONTHS.get(month).copied().unwrap_or("Jan"), day);
         Some((y, month.to_string(), day.to_string(), label))
     };
     let (a, b) = match (parse(start), parse(end)) {
@@ -1025,192 +790,81 @@ fn format_date_range(start: Option<&Value>, end: Option<&Value>) -> String {
 
 pub fn render_streak(stats: &Value, options: &Value) -> String {
     let t = theme(options);
-    let hide_border = bool_opt(options, "hide_border");
     let streak = stats.get("streak");
-    let total = stats
-        .get("yearContributions")
-        .filter(|v| !v.is_null())
-        .or_else(|| {
-            streak
-                .and_then(|s| s.get("total"))
-                .filter(|v| !v.is_null())
-        })
-        .map(|v| u_of(Some(v)))
-        .unwrap_or(0);
+    let field = |key: &str| streak.and_then(|s| s.get(key));
+    let total = u_of(
+        stats
+            .get("yearContributions")
+            .filter(|v| !v.is_null())
+            .or_else(|| field("total")),
+    );
+    let current = u_of(field("currentStreak"));
+    let longest = u_of(field("longestStreak"));
     let name = name_of(stats);
     let width = 495.0;
-    let height = 200.0;
-
-    let current = streak
-        .and_then(|s| s.get("currentStreak"))
-        .map(|v| u_of(Some(v)))
-        .unwrap_or(0);
-    let longest = streak
-        .and_then(|s| s.get("longestStreak"))
-        .map(|v| u_of(Some(v)))
-        .unwrap_or(0);
-
-    let total_value = count_separated(total);
-    let current_value = current.to_string();
-    let longest_value = longest.to_string();
-    let metrics: Vec<(&str, &str, &str, String, &str, String, bool)> = vec![
+    let title = format!("{name}'s Streak");
+    let columns = [
         (
             "Total Contributions",
-            ICON_CONTRIBS,
-            t.accent,
-            total_value,
-            t.text,
+            count_separated(total),
             "Last 12 months".to_string(),
-            false,
         ),
         (
             "Current Streak",
-            ICON_BOLT,
-            t.ring,
-            current_value,
-            t.text,
-            format_date_range(
-                streak.and_then(|s| s.get("currentStart")),
-                streak.and_then(|s| s.get("currentEnd")),
-            ),
-            true,
+            current.to_string(),
+            format_date_range(field("currentStart"), field("currentEnd")),
         ),
         (
             "Longest Streak",
-            ICON_STAR,
-            t.accent2,
-            longest_value,
-            t.accent2,
-            format_date_range(
-                streak.and_then(|s| s.get("longestStart")),
-                streak.and_then(|s| s.get("longestEnd")),
-            ),
-            false,
+            longest.to_string(),
+            format_date_range(field("longestStart"), field("longestEnd")),
         ),
     ];
 
-    let tile_y = 52.0;
-    let tile_h = 132.0;
-    let pad_x = 20.0;
-    let gap = 8.0;
-    let tile_w = (width - pad_x * 2.0 - gap * 2.0) / 3.0;
-    let mut body = String::new();
-
-    for (i, (label, icon, accent, value, value_fill, sub, ring)) in metrics.iter().enumerate() {
-        let x = pad_x + i as f64 * (tile_w + gap);
-        let label_text = truncate_text(label, tile_w - 47.0, 9.2);
-        let sub_text = truncate_text(sub, tile_w - 12.0, 9.0);
-        body.push_str(&format!(
-            "\n    <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"12\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.78\"/>\n    <rect x=\"{}\" y=\"{}\" width=\"22\" height=\"22\" rx=\"6\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.8\"/>\n    {}\n    {}",
-            num(x),
-            num(tile_y),
-            num(tile_w),
-            num(tile_h),
-            t.surface,
-            t.border,
-            num(x + 11.0),
-            num(tile_y + 12.0),
-            t.surface2,
-            t.border,
-            icon_path_svg(icon, accent, x + 16.0, tile_y + 17.0, 12.0),
-            text_tag(x + 39.0, tile_y + 27.0, &label_text, t.muted, "9.2", "500")
-        ));
-
-        if *ring {
-            let cx = x + tile_w / 2.0;
-            let cy = tile_y + 68.0;
-            let r = 26.0;
-            let circumference = 2.0 * std::f64::consts::PI * r;
+    let mut body = header(width, &title, &login_note(stats), t);
+    let col_w = (width - 44.0) / 3.0;
+    for (i, (label, value, range)) in columns.iter().enumerate() {
+        let x = 22.0 + i as f64 * col_w + if i > 0 { 16.0 } else { 0.0 };
+        let room = col_w - if i > 0 { 20.0 } else { 8.0 };
+        if i > 0 {
+            body.push_str(&hairline(x - 16.0, 62.0, x - 16.0, 176.0, t));
+        }
+        body.push_str(&style(t.muted, 11.5).at(x, 74.0, label));
+        if i == 1 {
+            // How close the current streak is to the longest one.
+            let cx = x + 32.0;
             let ratio = if longest > 0 {
                 (current as f64 / longest as f64).min(1.0)
-            } else if current > 0 {
-                1.0
             } else {
                 0.0
             };
-            let dash = ratio * circumference;
-            let value_size = fit_font_size(value, 44.0, 22.0, 14.0);
-            body.push_str(&format!(
-                "\n    <circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"5\"/>\n    {}\n    {}\n    {}",
-                num(cx),
-                num(cy),
-                num(r),
-                t.border,
-                if dash > 0.0 {
-                    format!(
-                        "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"5\" stroke-dasharray=\"{} {}\" stroke-linecap=\"round\" transform=\"rotate(-90 {} {})\"/>",
-                        num(cx),
-                        num(cy),
-                        num(r),
-                        t.ring,
-                        num(dash),
-                        num(circumference),
-                        num(cx),
-                        num(cy)
-                    )
-                } else {
-                    String::new()
-                },
-                text_anchor(
-                    cx,
-                    cy + value_size * 0.34,
-                    value,
-                    value_fill,
-                    &num(value_size),
-                    "700",
-                    "middle"
-                ),
-                text_anchor(
-                    cx,
-                    tile_y + 116.0,
-                    &sub_text,
-                    t.muted,
-                    "9",
-                    "400",
-                    "middle"
-                )
-            ));
+            body.push_str(&ring_meter(cx, 118.0, 29.0, ratio, t));
+            let size = fit_font_size(value, 44.0, 22.0, 14.0);
+            let text = style(t.text, size).weight(600).middle();
+            body.push_str(&text.at(cx, 118.0 + size * 0.35, value));
         } else {
-            let value_size = fit_font_size(value, tile_w - 24.0, 29.0, 15.0);
-            body.push_str(&format!(
-                "\n    {}\n    {}",
-                text_tag(
-                    x + 12.0,
-                    tile_y + 84.0,
-                    value,
-                    value_fill,
-                    &num(value_size),
-                    "700"
-                ),
-                text_tag(
-                    x + 12.0,
-                    tile_y + 116.0,
-                    &sub_text,
-                    t.muted,
-                    "9",
-                    "400"
-                )
-            ));
+            let size = fit_font_size(value, room, 34.0, 15.0);
+            body.push_str(&style(t.text, size).weight(500).at(x, 130.0, value));
         }
+        let size = if range.chars().count() > 23 {
+            9.0
+        } else {
+            10.5
+        };
+        let range = truncate_text(range, room + 4.0, size);
+        body.push_str(&style(t.muted, size).at(x, 172.0, &range));
     }
 
-    let title = format!("{}'s Streak", name);
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\" font-family=\"{}\">\n  <title>{}</title>\n  {}\n  {}\n  {}\n  {}\n  {}\n  {}\n</svg>",
-        num(width),
-        num(height),
-        num(width),
-        num(height),
-        escape(&format!("{}'s contribution streak", name)),
-        FONT_FAMILY,
-        escape(&title),
-        frame_defs("cw-streak", t),
-        frame_rects("cw-streak", width, height, hide_border, t),
-        brand_mark(20.0, 14.0, t, 26.0),
-        text_tag(54.0, 33.0, &title, t.title, "16", "600"),
-        login_chip(width - 20.0, 16.0, login_of(stats), t),
-        body
-    )
+    Frame {
+        id: "cw-streak",
+        width,
+        height: 200.0,
+        title: &title,
+        aria: &format!("{name}'s contribution streak"),
+        hide_border: bool_opt(options, "hide_border"),
+        t,
+    }
+    .card(&body)
 }
 
 fn weekday_of(iso: &str) -> u32 {
@@ -1219,50 +873,67 @@ fn weekday_of(iso: &str) -> u32 {
         .unwrap_or(0)
 }
 
-fn level_colors(options: &Value) -> [&'static str; 5] {
-    match str_opt(options, "theme") {
-        "light" => ["#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39"],
-        "tokyonight" => ["#1a1b27", "#283655", "#3d59a1", "#7aa2f7", "#bb9af7"],
-        "radical" => ["#141321", "#4a1942", "#9b1d6a", "#fe428e", "#f8d847"],
-        "professional" => ["#1e2633", "#3d4a3a", "#6b8f71", "#c4a574", "#e8d5a3"],
-        _ => ["#161b22", "#0e4429", "#006d32", "#26a641", "#39d353"],
+/// How strongly a day is drawn; the same steps as public/heat.js. They are fixed, not
+/// a share of the busiest day, so one huge day cannot fade the ordinary ones.
+fn heat_level(day: &Value) -> usize {
+    match day.get("count") {
+        None | Some(Value::Null) => usize::from(n_of(day.get("level")) > 0.0),
+        count => [1.0, 4.0, 10.0]
+            .iter()
+            .filter(|min| n_of(count) >= **min)
+            .count(),
     }
+}
+
+/// `months=3`: the contribution and activity graphs show the last 13 weeks.
+fn three_months(options: &Value) -> bool {
+    options["months"].as_str() == Some("3") || options["months"].as_f64() == Some(3.0)
 }
 
 pub fn render_graph(stats: &Value, options: &Value) -> String {
     let t = theme(options);
-    let hide_border = bool_opt(options, "hide_border");
-    let palette = level_colors(options);
+    let compact = three_months(options);
     let name = name_of(stats);
     let mut days = stats
         .get("calendar")
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
+    // The image is the same for every reader, so its today is GitHub's (UTC) day. Empty
+    // days ahead are not drawn (public/heat.js has the same rule).
+    let today = stats["recent"]["today"]
+        .as_str()
+        .map_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string(), String::from);
+    days.retain(|d| s_of(d.get("date")) <= today || heat_level(d) > 0);
     days.sort_by(|a, b| s_of(a.get("date")).cmp(&s_of(b.get("date"))));
-    let total = u_of(stats.get("yearContributions"));
-
-    if days.is_empty() {
-        return empty_card(
-            "cw-graph",
-            495.0,
-            140.0,
-            &format!("{}'s Contribution Graph", name),
-            "Contribution calendar is unavailable for this profile right now.",
-            t,
-            hide_border,
-            &format!("{}'s Contribution Graph", name),
-        );
-    }
+    let title = format!("{}'s Contribution Graph", name);
 
     let cell = 11.0;
     let gap = 3.0;
     let pitch = cell + gap;
     let left = 38.0;
     let top = 64.0;
-    let weeks = 53usize;
+    let weeks = if compact { 13 } else { 53 };
     let width = left + weeks as f64 * pitch + 14.0;
-    let height = 190.0;
+    let height = if compact { 226.0 } else { 190.0 };
+
+    let mut frame = Frame {
+        id: "cw-graph",
+        width,
+        height,
+        title: &title,
+        aria: &format!("{name}'s contribution graph"),
+        hide_border: bool_opt(options, "hide_border"),
+        t,
+    };
+    if days.is_empty() {
+        if compact {
+            frame.title = "Contribution Graph";
+            return frame.empty("Calendar unavailable");
+        }
+        (frame.width, frame.height) = (495.0, 140.0);
+        return frame.empty("Contribution calendar is unavailable for this profile right now.");
+    }
 
     let mut columns: Vec<Vec<&Value>> = Vec::new();
     let mut col: Vec<&Value> = Vec::new();
@@ -1282,7 +953,10 @@ pub fn render_graph(stats: &Value, options: &Value) -> String {
     let mut month_labels: Vec<(f64, String)> = Vec::new();
     let mut prev_key = String::new();
     for (wi, week) in shown.iter().enumerate() {
-        let date = week.first().map(|d| s_of(d.get("date"))).unwrap_or_default();
+        let date = week
+            .first()
+            .map(|d| s_of(d.get("date")))
+            .unwrap_or_default();
         if date.len() < 7 {
             continue;
         }
@@ -1307,126 +981,63 @@ pub fn render_graph(stats: &Value, options: &Value) -> String {
         }
         month_labels.push((x, MONTHS[month_idx - 1].to_string()));
     }
-    let month_svg: String = month_labels
-        .iter()
-        .map(|(mx, label)| {
-            text_tag(
-                mx.min(width - 28.0),
-                55.0,
-                label,
-                t.muted,
-                "9.5",
-                "500",
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n  ");
+    let mut body = String::new();
+    for (x, label) in &month_labels {
+        body.push_str(&style(t.muted, 10.0).at(x.min(width - 30.0), 56.0, label));
+    }
+    for (row, label) in [(0, "Sun"), (2, "Tue"), (4, "Thu"), (6, "Sat")] {
+        let y = top + row as f64 * pitch + 9.0;
+        body.push_str(&style(t.muted, 9.5).end().at(left - 8.0, y, label));
+    }
 
-    let mut cells = String::new();
+    let mut window_total = 0;
     for (wi, week) in shown.iter().enumerate() {
         for day in week {
             let date = s_of(day.get("date"));
-            let row = weekday_of(&date);
-            let level = u_of(day.get("level")).clamp(0, 4) as usize;
-            let x = left + wi as f64 * pitch;
-            let y = top + row as f64 * pitch;
+            let level = heat_level(day);
             let count = match day.get("count") {
                 Some(Value::Null) | None => level.to_string(),
-                Some(v) => s_of(Some(v)),
+                count => s_of(count),
             };
-            cells.push_str(&format!(
-                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2.5\" fill=\"{}\">\n        <title>{}: {} contributions</title>\n      </rect>\n  ",
-                num(x),
-                num(y),
-                num(cell),
-                num(cell),
-                palette[level],
+            window_total += u_of(day.get("count"));
+            body.push_str(&format!(
+                "<rect x=\"{}\" y=\"{}\" width=\"{cell}\" height=\"{cell}\" rx=\"3\" fill=\"{}\"><title>{}: {} contributions</title></rect>",
+                num(left + wi as f64 * pitch),
+                num(top + weekday_of(&date) as f64 * pitch),
+                t.heat[level],
                 escape(&date),
                 escape(&count)
             ));
         }
     }
 
-    let weekday_labels: String = ["Sun", "", "Tue", "", "Thu", "", "Sat"]
-        .iter()
-        .enumerate()
-        .filter_map(|(i, lab)| {
-            if lab.is_empty() {
-                None
-            } else {
-                Some(text_anchor(
-                    left - 10.0,
-                    top + i as f64 * pitch + 8.5,
-                    lab,
-                    t.muted,
-                    "9",
-                    "400",
-                    "end",
-                ))
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("");
+    // Legend, right-aligned under the grid.
+    let right = width - 22.0;
+    let boxes = right - 32.0 - 4.0 * 14.0;
+    let small = style(t.muted, 9.5).end();
+    body.push_str(&small.at(boxes - 6.0, 178.5, "Less"));
+    for (i, color) in t.heat.iter().enumerate() {
+        body.push_str(&format!(
+            "<rect x=\"{}\" y=\"169\" width=\"10\" height=\"10\" rx=\"3\" fill=\"{}\"/>",
+            num(boxes + i as f64 * 14.0),
+            color
+        ));
+    }
+    body.push_str(&small.at(right, 178.5, "More"));
 
-    let legend_y = 169.0;
-    let legend_box = 10.0;
-    let legend_step = 13.0;
-    let more_x = width - 20.0;
-    let boxes_end = more_x - 34.0;
-    let boxes_start = boxes_end - (5.0 * legend_box + 4.0 * (legend_step - legend_box));
-    let less_x = boxes_start - 8.0;
-    let legend: String = (0..5)
-        .map(|i| {
-            format!(
-                "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"2.5\" fill=\"{}\"/>",
-                num(boxes_start + i as f64 * legend_step),
-                num(legend_y),
-                num(legend_box),
-                num(legend_box),
-                palette[i]
-            )
-        })
-        .collect();
-
-    let header_title = format!("{}'s Contributions", name);
-    let chip_text = format!("{} in the last year", count_separated(total));
-    let chip_w = ((chip_text.chars().count() as f64 * 5.4 + 20.0).round()).max(46.0);
-    let chip_x = width - 20.0 - chip_w;
-    let title = format!("{}'s Contribution Graph", name);
-
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\" font-family=\"{}\">\n  <title>{}</title>\n  {}\n  {}\n  {}\n  {}\n  <rect x=\"{}\" y=\"12\" width=\"{}\" height=\"26\" rx=\"13\" fill=\"{}\" stroke=\"{}\"/>\n  {}\n  {}\n  {}\n  {}\n  {}\n  {}\n  {}\n</svg>",
-        num(width),
-        num(height),
-        num(width),
-        num(height),
-        escape(&format!("{}'s contribution graph", name)),
-        FONT_FAMILY,
-        escape(&title),
-        frame_defs("cw-graph", t),
-        frame_rects("cw-graph", width, height, hide_border, t),
-        brand_mark(20.0, 12.0, t, 26.0),
-        text_tag(54.0, 31.0, &header_title, t.title, "16", "600"),
-        num(chip_x),
-        num(chip_w),
-        t.surface,
-        t.border,
-        text_anchor(
-            chip_x + chip_w / 2.0,
-            29.0,
-            &chip_text,
-            t.muted,
-            "9.5",
-            "500",
-            "middle"
-        ),
-        month_svg,
-        weekday_labels,
-        cells,
-        text_anchor(less_x, 177.0, "Less", t.muted, "9", "400", "end"),
-        legend,
-        text_anchor(more_x, 177.0, "More", t.muted, "9", "400", "end")
-    )
+    if compact {
+        let text = style(t.title, 14.0).weight(600);
+        let owner = truncate_text(&format!("{name}'s"), width - 40.0, 14.0);
+        body.push_str(&text.at(20.0, 24.0, &owner));
+        body.push_str(&text.at(20.0, 40.0, "Contributions"));
+        let total = format!("{} in the last 3 months", count_separated(window_total));
+        body.push_str(&style(t.muted, 11.0).end().at(right, 206.0, &total));
+    } else {
+        let total = count_separated(u_of(stats.get("yearContributions")));
+        let note = format!("{total} in the last year");
+        body.push_str(&header(width, &format!("{name}'s Contributions"), &note, t));
+    }
+    frame.card(&body)
 }
 
 #[derive(Clone, Copy)]
@@ -1440,9 +1051,9 @@ fn smooth_path(points: &[Point]) -> String {
         return String::new();
     }
     if points.len() == 1 {
-        return format!("M {} {}", points[0].x, points[0].y);
+        return format!("M {} {}", num(points[0].x), num(points[0].y));
     }
-    let mut d = format!("M {} {}", points[0].x, points[0].y);
+    let mut d = format!("M {} {}", num(points[0].x), num(points[0].y));
     for i in 0..points.len() - 1 {
         let p0 = points.get(i.wrapping_sub(1)).unwrap_or(&points[i]);
         let p1 = &points[i];
@@ -1454,7 +1065,12 @@ fn smooth_path(points: &[Point]) -> String {
         let cp2y = p2.y - (p3.y - p1.y) / 6.0;
         d.push_str(&format!(
             " C {} {}, {} {}, {} {}",
-            cp1x, cp1y, cp2x, cp2y, p2.x, p2.y
+            num(cp1x),
+            num(cp1y),
+            num(cp2x),
+            num(cp2y),
+            num(p2.x),
+            num(p2.y)
         ));
     }
     d
@@ -1462,239 +1078,133 @@ fn smooth_path(points: &[Point]) -> String {
 
 pub fn render_activity(stats: &Value, options: &Value) -> String {
     let t = fallback_theme(options);
-    let hide_border = bool_opt(options, "hide_border");
     let name = name_of(stats);
-    let login = login_of(stats);
-    let series = stats
-        .get("viz")
+    let viz = stats.get("viz");
+    let compact = three_months(options);
+    let mut series = viz
         .and_then(|v| v.get("activity"))
         .and_then(Value::as_array)
         .cloned()
         .unwrap_or_default();
-    let width = 840.0;
-    let height = 300.0;
-
+    if compact {
+        series.drain(..series.len().saturating_sub(13));
+    }
+    let (width, height) = if compact { (420.0, 208.0) } else { (840.0, 300.0) };
+    let title = format!("{name}'s Activity");
+    let mut frame = Frame {
+        id: "cw-activity",
+        width,
+        height,
+        title: &title,
+        aria: &format!("{name}'s contribution activity"),
+        hide_border: bool_opt(options, "hide_border"),
+        t,
+    };
     if series.is_empty() {
-        return empty_card(
-            "cw-activity",
-            width,
-            150.0,
-            &format!("{}'s Activity", name),
-            "Contribution activity is unavailable for this profile right now.",
-            t,
-            hide_border,
-            &format!("{}'s Activity", name),
-        );
+        if compact {
+            return frame.empty("Activity unavailable");
+        }
+        frame.height = 150.0;
+        return frame.empty("Contribution activity is unavailable for this profile right now.");
     }
 
-    let title = format!("{}'s Activity", name);
-    let counts: Vec<f64> = series
-        .iter()
-        .map(|p| n_of(p.get("count")))
-        .collect();
+    let counts: Vec<f64> = series.iter().map(|p| n_of(p.get("count"))).collect();
     let total: f64 = counts.iter().sum();
-    let max = counts.iter().cloned().fold(1.0_f64, f64::max).max(1.0);
-    let peak = counts.iter().cloned().fold(0.0_f64, f64::max);
-    let peak_index = counts
-        .iter()
-        .position(|v| (*v - peak).abs() < 1e-9)
-        .unwrap_or(0);
-    let active_pct = stats
-        .get("viz")
-        .and_then(|v| v.get("consistency"))
-        .and_then(|c| c.get("activePct"));
-    let active_label = match active_pct {
-        Some(Value::Null) | None => "—".to_string(),
-        Some(Value::String(s)) if s.is_empty() => "—".to_string(),
-        Some(v) => format!("{}%", s_of(Some(v))),
+    let peak = counts.iter().copied().fold(0.0, f64::max);
+    let max = peak.max(1.0);
+    let active = s_of(
+        viz.and_then(|v| v.get("consistency"))
+            .and_then(|c| c.get("activePct")),
+    );
+    let active = if active.is_empty() {
+        "—".to_string()
+    } else {
+        format!("{active}%")
     };
+    let separated = |v: f64| count_separated(v.round() as u64);
+
+    let mut body = if compact {
+        let note = format!("{} in the last 3 months", separated(total));
+        header(width, &title, &note, t)
+    } else {
+        let heading = truncate_text(&title, 440.0, 17.0);
+        style(t.title, 17.0).weight(600).at(22.0, 36.0, &heading)
+    };
+    let subtitle = match login_note(stats) {
+        login if login.is_empty() => "Weekly contributions".to_string(),
+        login => login,
+    };
+    let figures = if compact {
+        Vec::new()
+    } else {
+        body.push_str(&style(t.muted, 11.5).at(22.0, 54.0, &subtitle));
+        vec![
+            ("Active days", active),
+            ("Peak week", separated(peak)),
+            ("Contributions", separated(total)),
+        ]
+    };
+    for (i, (label, value)) in figures.iter().enumerate() {
+        let x = width - 26.0 - i as f64 * 100.0;
+        body.push_str(&style(t.text, 17.0).weight(600).end().at(x, 36.0, value));
+        body.push_str(&style(t.muted, 11.0).end().at(x, 54.0, label));
+    }
 
     let pad_l = 54.0;
     let pad_r = 26.0;
-    let chart_top = 86.0;
-    let chart_bottom = 262.0;
+    let (chart_top, chart_bottom) = if compact { (72.0, 166.0) } else { (90.0, 258.0) };
     let chart_w = width - pad_l - pad_r;
     let chart_h = chart_bottom - chart_top;
-
-    let points: Vec<Point> = series
+    let points: Vec<Point> = counts
         .iter()
         .enumerate()
-        .map(|(i, p)| {
-            let count = n_of(p.get("count"));
-            let x = pad_l
-                + if series.len() == 1 {
+        .map(|(i, count)| Point {
+            x: pad_l
+                + if counts.len() == 1 {
                     chart_w / 2.0
                 } else {
-                    i as f64 / (series.len() - 1) as f64 * chart_w
-                };
-            let y = chart_bottom - (count / max) * chart_h;
-            Point { x, y }
+                    i as f64 / (counts.len() - 1) as f64 * chart_w
+                },
+            y: chart_bottom - (count / max) * chart_h,
         })
         .collect();
-    let line = smooth_path(&points);
-    let area = format!(
-        "{} L {} {} L {} {} Z",
-        line,
-        num(points.last().map(|p| p.x).unwrap_or(0.0)),
-        num(chart_bottom),
-        num(points.first().map(|p| p.x).unwrap_or(0.0)),
-        num(chart_bottom)
-    );
 
-    let chip_specs: Vec<(&str, String, &str)> = vec![
-        ("TOTAL CONTRIBUTIONS", count_separated(total.round() as u64), t.text),
-        ("PEAK WEEK", count_separated(peak.round() as u64), t.accent2),
-        ("ACTIVE DAYS", active_label, t.text),
-    ];
-    let chips: Vec<(String, f64, String, &str)> = chip_specs
-        .into_iter()
-        .map(|(label, value, fill)| {
-            let w = (label.chars().count() as f64 * 5.5 + 22.0)
-                .round()
-                .max(96.0);
-            (label.to_string(), w, value, fill)
-        })
-        .collect();
-    let chip_gap = 8.0;
-    let chips_total: f64 =
-        chips.iter().map(|c| c.1).sum::<f64>() + chip_gap * (chips.len() as f64 - 1.0);
-    let mut chip_x = width - 20.0 - chips_total;
-    let chip_y = 12.0;
-    let chip_h = 38.0;
-    let mut chips_svg = String::new();
-    for (label, w, value, fill) in &chips {
-        chips_svg.push_str(&format!(
-            "\n    <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"10\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.85\"/>\n    {}\n    {}",
-            num(chip_x),
-            num(chip_y),
-            num(*w),
-            num(chip_h),
-            t.surface,
-            t.border,
-            text_full(
-                chip_x + 12.0,
-                chip_y + 14.5,
-                label,
-                t.muted,
-                "8",
-                "600",
-                None,
-                Some("0.5")
-            ),
-            text_tag(
-                chip_x + 12.0,
-                chip_y + 31.0,
-                value,
-                fill,
-                "13",
-                "700"
-            )
-        ));
-        chip_x += *w + chip_gap;
-    }
-
-    let mut grid = String::new();
     for i in 0..=3 {
         let y = chart_top + chart_h * i as f64 / 3.0;
-        let val = (max * (1.0 - i as f64 / 3.0)).round() as u64;
-        grid.push_str(&format!(
-            "\n    <line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{}\" stroke-width=\"1\"/>\n    {}",
-            num(pad_l),
-            num(y),
-            num(width - pad_r),
-            num(y),
-            t.grid,
-            text_anchor(
-                pad_l - 12.0,
-                y + 3.5,
-                &count_separated(val),
-                t.muted,
-                "10",
-                "400",
-                "end"
-            )
+        body.push_str(&hairline(pad_l, y, width - pad_r, y, t));
+        let value = separated(max * (1.0 - i as f64 / 3.0));
+        body.push_str(&style(t.muted, 10.5).end().at(pad_l - 12.0, y + 3.5, &value));
+    }
+
+    let line = smooth_path(&points);
+    let first = points[0];
+    let last = points[points.len() - 1];
+    let peak_point = points[counts.iter().position(|v| *v == peak).unwrap_or(0)];
+    let ring = t.ring;
+    body.push_str(&format!(
+        "<defs><linearGradient id=\"cw-activity-fill\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0\" stop-color=\"{ring}\" stop-opacity=\"0.3\"/><stop offset=\"1\" stop-color=\"{ring}\" stop-opacity=\"0\"/></linearGradient></defs>"
+    ));
+    body.push_str(&format!(
+        "<path d=\"{line} L {} {chart_bottom} L {} {chart_bottom} Z\" fill=\"url(#cw-activity-fill)\"/>",
+        num(last.x), num(first.x)
+    ));
+    body.push_str(&format!(
+        "<path d=\"{line}\" fill=\"none\" stroke=\"{ring}\" stroke-width=\"2.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+    ));
+    for p in [peak_point, last] {
+        body.push_str(&format!(
+            "<circle cx=\"{}\" cy=\"{}\" r=\"4\" fill=\"{ring}\"/>",
+            num(p.x),
+            num(p.y)
         ));
     }
-
-    let spacing = if series.len() > 1 {
-        chart_w / (series.len() - 1) as f64
-    } else {
-        chart_w
-    };
-    let bar_w = (spacing * 0.38).max(3.0).min(8.0);
-    let mut bars = String::new();
-    for (p, count) in points.iter().zip(counts.iter()) {
-        let h = chart_bottom - p.y;
-        if h <= 0.0 || *count <= 0.0 {
-            continue;
-        }
-        bars.push_str(&format!(
-            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"1.5\" fill=\"{}\"/>",
-            num(p.x - bar_w / 2.0),
-            num(p.y),
-            num(bar_w),
-            num(h),
-            t.surface2
-        ));
-    }
-
-    let peak_point = points[peak_index];
-    let peak_text = format!("Peak {}", count_separated(peak.round() as u64));
-    let pill_w = (peak_text.chars().count() as f64 * 5.2 + 16.0)
-        .round()
-        .max(48.0);
-    let pill_h = 18.0;
-    let mut pill_x = peak_point.x - pill_w / 2.0;
-    pill_x = pill_x
-        .max(pad_l)
-        .min(width - pad_r - pill_w);
-    let mut pill_y = peak_point.y - 30.0;
-    if pill_y < chart_top - 4.0 {
-        pill_y = peak_point.y + 10.0;
-    }
-    if pill_y + pill_h > chart_bottom - 2.0 {
-        pill_y = (peak_point.y - 30.0).max(chart_top + 2.0);
-    }
-    let peak_svg = format!(
-        "\n    <line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{}\" stroke-opacity=\"0.32\" stroke-width=\"1\" stroke-dasharray=\"3 4\"/>\n    <circle cx=\"{}\" cy=\"{}\" r=\"7\" fill=\"{}\" fill-opacity=\"0.16\"/>\n    <circle cx=\"{}\" cy=\"{}\" r=\"3.6\" fill=\"{}\"/>\n    <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"6\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.45\"/>\n    {}",
-        num(peak_point.x),
-        num(peak_point.y),
-        num(peak_point.x),
-        num(chart_bottom),
-        t.accent2,
-        num(peak_point.x),
-        num(peak_point.y),
-        t.accent2,
-        num(peak_point.x),
-        num(peak_point.y),
-        t.accent2,
-        num(pill_x),
-        num(pill_y),
-        num(pill_w),
-        num(pill_h),
-        t.surface2,
-        t.accent2,
-        text_anchor(
-            pill_x + pill_w / 2.0,
-            pill_y + 12.5,
-            &peak_text,
-            t.accent2,
-            "9",
-            "600",
-            "middle"
-        )
-    );
-
-    let last = points.last().copied().unwrap_or(Point { x: 0.0, y: 0.0 });
-    let last_svg = format!(
-        "\n    <circle cx=\"{}\" cy=\"{}\" r=\"7\" fill=\"{}\" fill-opacity=\"0.16\"/>\n    <circle cx=\"{}\" cy=\"{}\" r=\"3.6\" fill=\"{}\"/>",
-        num(last.x),
-        num(last.y),
-        t.icon,
-        num(last.x),
-        num(last.y),
-        t.icon
-    );
+    let label_x = peak_point.x.min(width - pad_r - 30.0).max(pad_l + 30.0);
+    let text = style(t.text, 11.0).weight(600).middle();
+    body.push_str(&text.at(
+        label_x,
+        peak_point.y - 11.0,
+        &format!("Peak {}", separated(peak)),
+    ));
 
     let mut month_labels: Vec<(f64, String)> = Vec::new();
     let mut last_key = String::new();
@@ -1722,132 +1232,63 @@ pub fn render_activity(stats: &Value, options: &Value) -> String {
         }
         month_labels.push((x, MONTHS[month_idx - 1].to_string()));
     }
-    let x_labels: String = month_labels
-        .iter()
-        .map(|(x, label)| {
-            text_anchor(*x, height - 15.0, label, t.muted, "10", "400", "middle")
-        })
-        .collect::<Vec<_>>()
-        .join("\n    ");
-
-    let subtitle = if login.is_empty() {
-        "Weekly contributions".to_string()
-    } else {
-        format!("@{}", login)
-    };
-
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\" font-family=\"{}\">\n  <title>{}</title>\n  {}\n  <defs>\n    <linearGradient id=\"cw-activity-fill\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\n      <stop offset=\"0%\" stop-color=\"{}\" stop-opacity=\"0.38\"/>\n      <stop offset=\"100%\" stop-color=\"{}\" stop-opacity=\"0.02\"/>\n    </linearGradient>\n  </defs>\n  {}\n  {}\n  {}\n  {}\n  {}\n  {}\n  {}\n  <path d=\"{}\" fill=\"url(#cw-activity-fill)\"/>\n  <path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-opacity=\"0.18\" stroke-width=\"6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n  <path d=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\n  {}\n  {}\n  {}\n</svg>",
-        num(width),
-        num(height),
-        num(width),
-        num(height),
-        escape(&format!("{}'s contribution activity", name)),
-        FONT_FAMILY,
-        escape(&format!("{}'s GitHub Activity", name)),
-        frame_defs("cw-activity", t),
-        t.ring,
-        t.ring,
-        frame_rects("cw-activity", width, height, hide_border, t),
-        brand_mark(20.0, 14.0, t, 26.0),
-        text_tag(54.0, 32.0, &title, t.title, "16", "600"),
-        text_tag(54.0, 47.0, &subtitle, t.muted, "10", "400"),
-        chips_svg,
-        grid,
-        bars,
-        area,
-        line,
-        t.ring,
-        line,
-        t.ring,
-        peak_svg,
-        last_svg,
-        x_labels
-    )
+    for (x, label) in &month_labels {
+        body.push_str(&style(t.muted, 10.5).middle().at(*x, height - 18.0, label));
+    }
+    frame.card(&body)
 }
 
 pub fn render_milestones(stats: &Value, options: &Value) -> String {
     let t = fallback_theme(options);
-    let hide_border = bool_opt(options, "hide_border");
     let name = name_of(stats);
-    let items = stats
+    let items: Vec<String> = stats
         .get("milestones")
         .and_then(Value::as_array)
-        .cloned()
+        .map(|items| {
+            items
+                .iter()
+                .take(6)
+                .map(|item| s_of(item.get("label")))
+                .collect()
+        })
         .unwrap_or_default();
-    let items: Vec<Value> = items.into_iter().take(6).collect();
     let width = 495.0;
-
+    let title = "Activity thresholds";
+    let mut frame = Frame {
+        id: "cw-milestones",
+        width,
+        height: 130.0,
+        title,
+        aria: &format!("{name} activity thresholds"),
+        hide_border: bool_opt(options, "hide_border"),
+        t,
+    };
     if items.is_empty() {
-        return empty_card(
-            "cw-milestones",
-            width,
-            130.0,
-            "Activity thresholds",
-            "No qualifying thresholds for this profile yet.",
-            t,
-            hide_border,
-            &format!("{} activity thresholds", name),
+        return frame.empty("No qualifying thresholds for this profile yet.");
+    }
+
+    let row_h = 42.0;
+    let col_w = (width - 44.0 - 26.0) / 2.0;
+    frame.height = 52.0 + items.len().div_ceil(2) as f64 * row_h + 8.0;
+    let mut body = header(width, title, "", t);
+    for (i, label) in items.iter().enumerate() {
+        let x = 22.0 + (i % 2) as f64 * (col_w + 26.0);
+        let y = 52.0 + (i / 2) as f64 * row_h;
+        if i > 1 {
+            body.push_str(&hairline(x, y, x + col_w, y, t));
+        }
+        body.push_str(&format!(
+            "<path d=\"M{} {}l3.6 3.7l7 -8\" fill=\"none\" stroke=\"{}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+            num(x + 1.0), num(y + 21.5), t.ring
+        ));
+        let label = truncate_text(label, col_w - 24.0, 12.5);
+        body.push_str(
+            &style(t.text, 12.5)
+                .weight(500)
+                .at(x + 22.0, y + 25.5, &label),
         );
     }
-
-    let rows = (items.len() + 1) / 2;
-    let tile_h = 34.0;
-    let row_gap = 8.0;
-    let col_gap = 10.0;
-    let start_y = 52.0;
-    let height = start_y + rows as f64 * tile_h + (rows as f64 - 1.0) * row_gap + 16.0;
-    let tile_w = (width - 40.0 - col_gap) / 2.0;
-
-    let mut body = String::new();
-    for (i, item) in items.iter().enumerate() {
-        let col = i % 2;
-        let row = i / 2;
-        let x = 20.0 + col as f64 * (tile_w + col_gap);
-        let y = start_y + row as f64 * (tile_h + row_gap);
-        let label = truncate_text(&s_of(item.get("label")), tile_w - 51.0, 11.0);
-        let bx = x + 20.0;
-        let by = y + 17.0;
-        body.push_str(&format!(
-            "\n    <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"10\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.78\"/>\n    <rect x=\"{}\" y=\"{}\" width=\"20\" height=\"20\" rx=\"6\" fill=\"{}\" stroke=\"{}\" stroke-opacity=\"0.8\"/>\n    <path d=\"M {} {} L {} {} L {} {} L {} {} Z\" fill=\"{}\"/>\n    {}",
-            num(x),
-            num(y),
-            num(tile_w),
-            num(tile_h),
-            t.surface,
-            t.border,
-            num(x + 10.0),
-            num(y + 7.0),
-            t.surface2,
-            t.border,
-            num(bx),
-            num(by - 4.5),
-            num(bx + 4.5),
-            num(by),
-            num(bx),
-            num(by + 4.5),
-            num(bx - 4.5),
-            num(by),
-            t.accent2,
-            text_tag(x + 39.0, y + 21.5, &label, t.text, "11", "600")
-        ));
-    }
-
-    format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\" font-family=\"{}\">\n  <title>{}</title>\n  {}\n  {}\n  {}\n  {}\n  {}\n</svg>",
-        num(width),
-        num(height),
-        num(width),
-        num(height),
-        escape(&format!("{} activity thresholds", name)),
-        FONT_FAMILY,
-        escape(&format!("{} — activity thresholds", name)),
-        frame_defs("cw-milestones", t),
-        frame_rects("cw-milestones", width, height, hide_border, t),
-        brand_mark(20.0, 14.0, t, 26.0),
-        text_tag(54.0, 33.0, "Activity thresholds", t.title, "16", "600"),
-        body
-    )
+    frame.card(&body)
 }
 
 #[cfg(test)]
@@ -1885,7 +1326,9 @@ mod tests {
     #[test]
     fn stats_card_renders_title_and_values() {
         let svg = render_stats(&sample_stats(), &json!({ "theme": "professional" }));
-        assert!(svg.contains("Anthony&#39;s GitHub Stats") || svg.contains("Anthony's GitHub Stats"));
+        assert!(
+            svg.contains("Anthony&#39;s GitHub Stats") || svg.contains("Anthony's GitHub Stats")
+        );
         assert!(svg.contains("1.1k"));
         assert!(svg.contains("Rank"));
         assert!(svg.contains("width=\"420\""));
@@ -1931,6 +1374,55 @@ mod tests {
     }
 
     #[test]
+    fn graph_card_renders_last_13_weeks_and_their_total() {
+        let start = NaiveDate::from_ymd_opt(2026, 8, 2).unwrap();
+        let calendar: Vec<_> = (0..(13 * 7 + 3))
+            .map(|i| {
+                json!({
+                    "date": (start + chrono::Duration::days(i)).to_string(),
+                    "count": if i < 7 { 100 } else { 12 },
+                    "level": 4,
+                })
+            })
+            .collect();
+        let mut stats =
+            json!({ "name": "Ada Lovelace", "calendar": calendar, "yearContributions": 1744 });
+        let svg = render_graph(&stats, &json!({ "months": "3" }));
+        assert!(svg.contains("width=\"234\" height=\"226\" viewBox=\"0 0 234 226\""));
+        assert!(svg.contains(">Ada Lovelace's</text>"));
+        assert!(svg.contains("1,044 in the last 3 months"));
+        assert!(!svg.contains("2026-08-02:"));
+        assert_eq!(svg.matches("width=\"11\" height=\"11\"").count(), 87);
+        assert!(svg.contains("x=\"206\" y=\"92\" width=\"11\" height=\"11\""));
+        assert_eq!(svg, render_graph(&stats, &json!({ "months": 3 })));
+
+        stats["name"] = json!("developer-az");
+        let svg = render_graph(&stats, &json!({ "months": 3 }));
+        assert!(svg.contains(">developer-az's</text>"));
+
+        stats["name"] = json!("Alexandria-Cassandra Montgomery");
+        let svg = render_graph(&stats, &json!({ "months": 3 }));
+        assert!(svg.contains(">Alexandria-Cassandra Mon…</text>"));
+    }
+
+    #[test]
+    fn graph_card_ends_today() {
+        let squares = |today: &str, filled: &str| {
+            let calendar: Vec<_> = (20..=31)
+                .map(|d| format!("2026-12-{d}"))
+                .map(|d| json!({ "date": d, "count": u8::from(d == filled), "level": 0 }))
+                .collect();
+            let stats = json!({ "calendar": calendar, "recent": { "today": today } });
+            let svg = render_graph(&stats, &json!({ "months": "3" }));
+            assert!(svg.contains("width=\"234\" height=\"226\""));
+            svg.matches(" contributions</title>").count()
+        };
+        assert_eq!(squares("2026-12-27", ""), 8); // the week starts today
+        assert_eq!(squares("2026-12-26", ""), 7); // the week ends today
+        assert_eq!(squares("2026-12-26", "2026-12-27"), 8); // tomorrow already has one
+    }
+
+    #[test]
     fn activity_card_renders_chart() {
         let svg = render_activity(&sample_stats(), &json!({}));
         assert!(svg.contains("Anthony&#39;s Activity") || svg.contains("Anthony's Activity"));
@@ -1953,5 +1445,45 @@ mod tests {
         let svg = render_milestones(&sample_stats(), &json!({}));
         assert!(svg.contains("1K commits"));
         assert!(svg.contains("Activity thresholds"));
+    }
+
+    #[test]
+    fn one_heavy_day_does_not_fade_ordinary_days() {
+        let level = |count: u64| heat_level(&json!({ "count": count, "level": 1 }));
+        assert_eq!([0, 1, 3, 4, 9, 10, 250].map(level), [0, 1, 1, 2, 2, 3, 3]);
+        assert_eq!(heat_level(&json!({ "count": null, "level": 4 })), 1);
+        assert_eq!(heat_level(&json!({})), 0);
+    }
+
+    #[test]
+    fn matches_the_javascript_cards() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../test/fixtures/cards");
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap();
+        let cases: Vec<Value> = serde_json::from_str(&read("cases.json")).unwrap();
+        let stats: Value = serde_json::from_str(&read("stats.json")).unwrap();
+        assert!(!cases.is_empty());
+        for case in &cases {
+            let options = &case["options"];
+            let empty = json!({ "login": "ada" });
+            let stats = if case["empty"] == json!(true) {
+                &empty
+            } else {
+                &stats
+            };
+            let svg = match case["card"].as_str().unwrap() {
+                "stats" => render_stats(stats, options),
+                "languages" => render_languages(stats, options),
+                "streak" => render_streak(stats, options),
+                "graph" => render_graph(stats, options),
+                "activity" => render_activity(stats, options),
+                "milestones" => render_milestones(stats, options),
+                other => panic!("unknown card {other}"),
+            };
+            let name = case["file"].as_str().unwrap();
+            assert!(
+                svg == read(name),
+                "{name} differs from the JavaScript card:\n{svg}"
+            );
+        }
     }
 }

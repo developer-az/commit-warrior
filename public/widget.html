@@ -31,13 +31,9 @@
       --rule: rgba(245, 247, 250, 0.14);
       --track: rgba(245, 247, 250, 0.16);
       --accent: #45e06a;
+      --mark: var(--a-from);
       --a-from: #45e06a;
       --a-to: #58a6ff;
-      --heat-0: rgba(245, 247, 250, 0.09);
-      --heat-1: rgba(69, 224, 106, 0.24);
-      --heat-2: rgba(78, 205, 140, 0.48);
-      --heat-3: rgba(84, 182, 212, 0.74);
-      --heat-4: #58a6ff;
       /* Keep in sync with apply_widget_region in src-tauri/src/lib.rs. */
       --radius: clamp(28px, 9vw, 52px);
       --grade-size: clamp(44px, 19vw, 132px);
@@ -57,28 +53,18 @@
     }
     :root[data-accent="peach"] {
       --a-from: #ff8fab; --a-to: #ff8a5c; --accent: #ff8fab;
-      --heat-1: rgba(255, 143, 171, 0.24); --heat-2: rgba(255, 150, 135, 0.48);
-      --heat-3: rgba(255, 144, 105, 0.74); --heat-4: #ff8a5c;
     }
     :root[data-accent="grape"] {
       --a-from: #a78bfa; --a-to: #58a6ff; --accent: #a78bfa;
-      --heat-1: rgba(167, 139, 250, 0.24); --heat-2: rgba(131, 165, 253, 0.48);
-      --heat-3: rgba(100, 170, 255, 0.74); --heat-4: #58a6ff;
     }
     :root[data-accent="sunset"] {
       --a-from: #ffd166; --a-to: #ff6b9d; --accent: #ffd166;
-      --heat-1: rgba(255, 209, 102, 0.24); --heat-2: rgba(255, 171, 113, 0.48);
-      --heat-3: rgba(255, 124, 128, 0.74); --heat-4: #ff6b9d;
     }
     :root[data-accent="lagoon"] {
       --a-from: #5eead4; --a-to: #2ea043; --accent: #5eead4;
-      --heat-1: rgba(94, 234, 212, 0.22); --heat-2: rgba(77, 214, 166, 0.46);
-      --heat-3: rgba(58, 188, 121, 0.72); --heat-4: #2ea043;
     }
     :root[data-accent="mono"] {
       --a-from: #ffffff; --a-to: #9fb0c3; --accent: #ffffff;
-      --heat-1: rgba(255, 255, 255, 0.24); --heat-2: rgba(235, 240, 246, 0.46);
-      --heat-3: rgba(205, 216, 228, 0.72); --heat-4: #e6edf3;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: transparent; }
@@ -125,7 +111,8 @@
       mask-composite: exclude;
     }
     .shell.ring-off::before { display: none; }
-    .shell.run::before { animation: cw-ring 60s linear forwards; }
+    /* A slow clock hand: one step every five seconds, because every redraw costs power. */
+    .shell.run::before { animation: cw-ring 60s steps(12) forwards; }
     @keyframes cw-ring {
       from { --cw-p: 0%; }
       to { --cw-p: 100%; }
@@ -278,6 +265,18 @@
     .menu-label:first-child { padding-top: 2px; }
     .menu-sep { display: block; height: 1px; margin: 5px 8px; background: var(--rule); }
     .size-control { padding: 2px 10px 4px; }
+    .pet-picker { padding: 5px 10px; gap: 6px; align-items: center; }
+    .pet-picker[hidden] { display: none; }
+    .pet-picker select {
+      min-width: 0;
+      max-width: 100%;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 3px 4px;
+      font: inherit;
+    }
     .size-head {
       display: flex;
       justify-content: space-between;
@@ -373,64 +372,65 @@
     }
     .menu .accent-custom:hover { background-color: transparent; }
     .accent-custom input { position: absolute; inset: -6px; opacity: 0; cursor: pointer; }
+    /* Profile picker: the same sheet as the menu, one field and two plain buttons. */
     .form {
       position: absolute;
-      left: 18px;
-      right: 18px;
-      top: calc(var(--pad) + clamp(26px, 5.2vw, 34px) + 10px);
+      left: var(--pad);
+      right: var(--pad);
+      top: calc(var(--pad) + clamp(26px, 5.2vw, 34px) + 8px);
       z-index: 3;
-      display: flex;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
       gap: 8px;
-      padding: 8px;
-      border-radius: 18px;
-      background:
-        linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.015)),
-        rgba(17, 20, 19, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.12),
-        0 1px 2px rgba(2, 6, 12, 0.35),
-        0 12px 32px rgba(2, 6, 12, 0.35),
-        0 28px 70px rgba(2, 6, 12, 0.4);
-      backdrop-filter: blur(44px) saturate(190%);
+      max-width: 300px;
+      padding: 14px;
+      border: 1px solid var(--rule);
+      border-radius: 20px;
+      background: rgba(28, 32, 36, 0.94);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
       transform-origin: top left;
-      animation: menu-in 0.24s var(--ease-pop) both;
+      animation: menu-in 0.2s ease-out both;
     }
     .form[hidden] { display: none; }
-    .form input {
-      flex: 1; min-width: 0;
+    .form > :is(label, .field) { grid-column: 1 / -1; }
+    .form label { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; }
+    .field {
+      display: flex;
+      align-items: center;
       height: 34px;
       padding: 0 11px;
+      border-radius: 11px;
+      background: color-mix(in srgb, var(--ink) 7%, transparent);
+      box-shadow: inset 0 0 0 1px var(--rule);
+      color: var(--faint);
+      font-size: 13px;
+    }
+    .field:focus-within { box-shadow: inset 0 0 0 1.5px var(--ink); }
+    .field input {
+      flex: 1;
+      min-width: 0;
+      padding: 0 0 0 1px;
       border: 0;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.07);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      outline: none;
+      background: none;
       color: var(--ink);
       font: inherit;
-      font-size: 12.5px;
-      transition: box-shadow 0.15s ease, background 0.15s ease;
     }
-    .form input:focus {
-      outline: none;
-      background: rgba(255, 255, 255, 0.1);
-      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
-    }
+    .field input::placeholder { color: var(--faint); opacity: 0.6; }
     .form button {
-      height: 34px;
-      padding: 0 15px;
+      height: 32px;
       border: 0;
-      border-radius: 10px;
-      background: linear-gradient(180deg, var(--a-to), var(--a-from));
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 6px 16px rgba(0, 0, 0, 0.3);
-      color: #0c1210;
+      border-radius: 11px;
+      background: color-mix(in srgb, var(--ink) 9%, transparent);
+      color: var(--ink);
       font: inherit;
-      font-size: 12.5px;
-      font-weight: 700;
+      font-size: 13px;
+      font-weight: 550;
       cursor: pointer;
-      transition: transform 0.15s var(--ease-out), filter 0.15s ease;
     }
-    .form button:hover { filter: brightness(1.07); }
-    .form button:active { transform: scale(0.96); }
+    .form button[type="submit"] { background: var(--ink); color: var(--on-ink, #1c2024); }
+    .form button:hover { opacity: 0.86; }
+    .form button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     .hero { display: flex; align-items: flex-end; gap: clamp(10px, 2.8vw, 22px); }
     .hero[hidden], .grade[hidden], .score-block[hidden] { display: none; }
     .grade {
@@ -459,7 +459,6 @@
     .bar i {
       display: block; height: 100%; width: 0; border-radius: 999px;
       background: linear-gradient(90deg, var(--a-from), var(--a-to));
-      box-shadow: 0 0 8px var(--heat-3);
       transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .metrics {
@@ -527,27 +526,26 @@
       width: 100%;
       flex: 1 1 auto;
       min-height: 0;
+      padding: 3px; /* room for today's ring; the card clips what leaves it */
     }
     /* Square cells at every size: widget.js sets explicit px tracks from the
        measured host box, so cells stay perfect squares instead of stretching
        into rectangles when the card is wide or short. */
-    .pulse-grid i { border-radius: 24%; background: var(--heat-0); }
-    .pulse-grid i.l1 { background: var(--heat-1); }
-    .pulse-grid i.l2 { background: var(--heat-2); }
-    .pulse-grid i.l3 { background: var(--heat-3); }
-    .pulse-grid i.l4 { background: var(--heat-4); }
-    .pulse-grid i.is-today {
-      box-shadow: 0 0 0 2px var(--a-to), 0 0 10px var(--heat-3);
-      animation: today-pulse 2.2s ease-in-out infinite;
+    /* The big step is from none to some: an empty day is only a faint outline, one
+       commit is already half strength. Opacity carries it, so it holds without hue. */
+    .pulse-grid i {
+      border-radius: 24%;
+      background: color-mix(in srgb, var(--ink) 5%, transparent);
+      box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent);
     }
+    .pulse-grid i:is(.l1, .l2, .l3) { box-shadow: none; }
+    .pulse-grid i.l1 { background: color-mix(in srgb, var(--mark) 54%, transparent); }
+    .pulse-grid i.l2 { background: color-mix(in srgb, var(--mark) 77%, transparent); }
+    .pulse-grid i.l3 { background: var(--mark); }
+    .pulse-grid i.is-today { outline: 1.5px solid var(--mark); outline-offset: 1px; }
     .pulse-grid.compact { grid-auto-flow: row; }
-    @keyframes today-pulse {
-      0%, 100% { box-shadow: 0 0 0 2px var(--a-to), 0 0 6px var(--heat-3); }
-      50% { box-shadow: 0 0 0 2px var(--a-to), 0 0 14px var(--heat-3); }
-    }
     @media (prefers-reduced-motion: reduce) {
       .shell.run::before { animation: none; }
-      .pulse-grid i.is-today { animation: none; }
       .bar i { transition: none; }
       .menu, .form { animation: none; }
       .icon-btn svg, .menu button, .icon-btn { transition: none; }
@@ -605,6 +603,184 @@
       .size-head { font-size: 10px; }
       .size-slider { margin: 7px 0 4px; }
     }
+
+    /* The desktop material is supplied by AppKit; browsers keep a CSS fallback. */
+    :root[data-widget-style="apple"] {
+      color-scheme: light dark;
+      --font: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --radius: 32px;
+      --pad: clamp(13px, 5.7vw, 30px);
+      --gap: clamp(6px, 2.8vh, 19px);
+      --grade-size: clamp(32px, min(17vw, 19vh), 104px);
+      --ink: #1d1d20;
+      --muted: #35353b;
+      --faint: #414149;
+      --rule: #18182525;
+      --track: #17182424;
+      --panel: #f3f3f6f5;
+      --on-ink: #ffffff;
+      --surface: #f8f8fa;
+      --hover: #15152510;
+      --glass: #f6f5f5ce;
+      --rim: #ffffffba;
+      --error: #861b19;
+      --clear-glass: #f7f6f68c;
+      --solid: #f7f8fa;
+      --mark: currentColor;
+      --color-mark: color-mix(in srgb, var(--a-from) 46%, #151520);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root[data-widget-style="apple"] {
+        --ink: #fafafd;
+        --muted: #f0f0f5;
+        --faint: #e6e6ec;
+        --rule: #f4f4ff2b;
+        --track: #ffffff32;
+        --panel: #242429f5;
+        --on-ink: #1d1d20;
+        --surface: #2c2c32;
+        --hover: #ffffff18;
+        --glass: #141019c8;
+        --rim: #ffffff44;
+        --error: #ffb5ad;
+        --clear-glass: #14101994;
+        --solid: #23242a;
+        --color-mark: var(--a-from);
+      }
+    }
+    /* Clear lets the wallpaper's colour and shapes through, but keeps enough of a
+       veil for text to read over any of it (4.5:1 against pure black or white). */
+    :root[data-widget-style="apple"][data-appearance="clear"] {
+      --glass: var(--clear-glass);
+      --muted: var(--ink);
+      --faint: var(--ink);
+      --halo: 0 0 5px #ffffff70;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root[data-widget-style="apple"][data-appearance="clear"] { --halo: 0 1px 3px #00000080; }
+    }
+    :root[data-widget-style="apple"][data-appearance="color"] {
+      --glass: var(--solid);
+      --mark: var(--a-from);
+    }
+    @supports (color: color-mix(in srgb, white, black)) {
+      :root[data-widget-style="apple"] { --mark: color-mix(in srgb, var(--ink) 87%, var(--a-from)); }
+      :root[data-widget-style="apple"][data-appearance="color"] { --mark: var(--color-mark); }
+    }
+    :root[data-widget-style="apple"] .form { --panel: var(--surface); }
+    :root[data-widget-style="apple"] .shell {
+      padding-bottom: var(--pad);
+      corner-shape: superellipse(1.35);
+      box-shadow: inset 0 0 0 1px var(--rim);
+      backdrop-filter: blur(40px) saturate(135%);
+    }
+    :root[data-widget-style="apple"][data-appearance="clear"] .shell { backdrop-filter: blur(30px) saturate(120%); }
+    :root[data-native-window] .shell {
+      border-radius: 0;
+      box-shadow: none;
+      transition: none;
+    }
+    :root[data-native-window] .shell::before { border-radius: var(--radius); }
+    /* AppKit supplies the tint and contrast; a CSS fill veils its refraction. */
+    :root[data-native-glass] .shell { background: transparent; backdrop-filter: none; }
+    /* Except Clear: AppKit's clear glass barely frosts, so busy wallpapers fought the text. */
+    :root[data-native-glass][data-appearance="clear"] .shell { background: var(--clear-glass); }
+    :root[data-widget-style="apple"][data-appearance="clear"] :is(.head, .hero, .metrics, .pulse-head, .foot) { text-shadow: var(--halo); }
+    :root[data-widget-style="apple"][data-appearance="color"] .shell { backdrop-filter: none; }
+    :root[data-widget-style="apple"] .shell::after { display: none; }
+    :root[data-widget-style="apple"] .shell::before {
+      padding: 1px;
+      background: conic-gradient(from 0deg, var(--mark), var(--mark) var(--cw-p, 0%), transparent 0);
+    }
+    :root[data-widget-style="apple"] .head {
+      flex: 0 0 auto;
+      height: clamp(24px, 5.2vw, 34px);
+    }
+    :root[data-widget-style="apple"] .user {
+      font-size: clamp(13px, 4.2vw, 23px);
+      font-weight: 650;
+    }
+    :root[data-widget-style="apple"] .icon-btn {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      opacity: 1;
+    }
+    :root[data-widget-style="apple"] .icon-btn svg { width: 15px; height: 15px; }
+    :root[data-widget-style="apple"] .icon-btn:hover,
+    :root[data-widget-style="apple"] .icon-btn[aria-expanded="true"] { background: var(--hover); }
+    :root[data-widget-style="apple"] .hero { align-items: center; gap: clamp(9px, 3.8vw, 24px); }
+    :root[data-widget-style="apple"] .grade {
+      color: var(--ink);
+      font-size: var(--grade-size);
+      font-weight: 450;
+      line-height: 1;
+      background: none;
+    }
+    :root[data-widget-style="apple"] .score {
+      font-size: clamp(13px, 4.7vw, 28px);
+      font-weight: 590;
+    }
+    :root[data-widget-style="apple"] .score-block { padding: 0; }
+    :root[data-widget-style="apple"] .score-block small { font-size: clamp(10px, 2.65vw, 14px); }
+    :root[data-widget-style="apple"] .bar { height: 4px; }
+    :root[data-widget-style="apple"] .bar i { background: var(--mark); box-shadow: none; }
+    :root[data-widget-style="apple"] .metrics {
+      border-block: 1px solid var(--rule);
+      gap: 0;
+      padding-block: clamp(5px, 1.8vh, 13px);
+    }
+    :root[data-widget-style="apple"] .metric {
+      border-radius: 0;
+      padding: 0 clamp(5px, 2.3vw, 15px);
+      background: none;
+      box-shadow: none;
+    }
+    :root[data-widget-style="apple"] .metric:first-child { padding-left: 0; }
+    :root[data-widget-style="apple"] .metric:last-child { padding-right: 0; }
+    :root[data-widget-style="apple"] .metric + .metric { border-left: 1px solid var(--rule); }
+    :root[data-widget-style="apple"] .metric > span {
+      font-size: clamp(9px, 2.45vw, 14px);
+      letter-spacing: 0;
+      text-transform: none;
+    }
+    :root[data-widget-style="apple"] .metric strong {
+      font-size: clamp(15px, min(6vw, 8vh), 33px);
+      font-weight: 590;
+    }
+    :root[data-widget-style="apple"] .metric .delta,
+    :root[data-widget-style="apple"] .flame { color: var(--mark); }
+    :root[data-widget-style="apple"] .pulse-head {
+      color: var(--muted);
+      font-weight: 520;
+      gap: 5px;
+    }
+    :root[data-widget-style="apple"] .pulse-grid { align-content: start; }
+    :root[data-widget-style="apple"] .pulse-grid i { border-radius: 28%; }
+    :root[data-widget-style="apple"] .resize-grip { right: 11px; bottom: 9px; }
+    :root[data-widget-style="apple"] .foot { max-width: calc(100% - 20px); }
+    :root[data-widget-style="apple"] .status.error { color: var(--error); }
+    :root[data-widget-style="apple"] :is(.menu, .form) {
+      background: var(--panel);
+      border-color: var(--rule);
+      box-shadow: 0 8px 24px #0003;
+    }
+    :root[data-widget-style="apple"] :is(.menu button:hover, .menu button[data-appearance][aria-pressed="true"]) {
+      background: var(--hover);
+    }
+    :root[data-widget-style="apple"] :is(.menu .check, .menu button[data-appearance][aria-pressed="true"] svg.ic) {
+      color: var(--ink);
+    }
+    :root[data-widget-style="apple"] :is(button, input, select):focus-visible { outline-color: var(--ink); }
+    :root[data-widget-style="apple"] .menu button.accent-sw:hover { background-color: transparent; }
+    @media (max-width: 390px) {
+      :root[data-widget-style="apple"] .label-full { display: none; }
+      :root[data-widget-style="apple"] .label-short { display: inline; }
+    }
+    @media (prefers-contrast: more) {
+      :root[data-widget-style="apple"] .shell { background: var(--panel); }
+    }
+    .menu button[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -629,6 +805,7 @@
       <span class="menu-label">Finish</span>
       <button type="button" data-appearance="tinted" aria-pressed="true"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c2.8 3.6 5.5 6.7 5.5 10a5.5 5.5 0 1 1-11 0c0-3.3 2.7-6.4 5.5-10Z"/></svg>Tinted</button>
       <button type="button" data-appearance="clear" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 9 4.7-9 4.7-9-4.7L12 3Z"/><path d="m3 12.3 9 4.7 9-4.7"/></svg>Clear</button>
+      <button type="button" data-appearance="color" aria-pressed="false" hidden><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /></svg>Full color</button>
       <span class="menu-label">Accent</span>
       <div class="accent-row" role="group" aria-label="Accent gradient">
         <button type="button" class="accent-sw" data-accent="mint" aria-pressed="true" title="Mint" style="background:linear-gradient(135deg,#45e06a,#58a6ff)"></button>
@@ -650,13 +827,16 @@
       <button type="button" id="score-toggle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14.5a8 8 0 1 1 16 0"/><path d="M12 14.5 15.5 11"/><circle cx="12" cy="14.5" r="1.3" fill="currentColor" stroke="none"/></svg>Weighted score <b class="check" id="score-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
       <button type="button" id="refresh-toggle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2.5 6 4-12 2.5 6h5"/></svg>Refresh indicator <b class="check" id="refresh-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
       <button type="button" id="pin-toggle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21.5s-6.5-5.9-6.5-10.8a6.5 6.5 0 1 1 13 0C18.5 15.6 12 21.5 12 21.5Z"/><circle cx="12" cy="10.8" r="2.3"/></svg>Always on top <b class="check" id="pin-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
-      <button type="button" id="pet-toggle"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="4.6" ry="3.9"/><circle cx="5.8" cy="11.2" r="1.9"/><circle cx="9.6" cy="8.4" r="2"/><circle cx="14.4" cy="8.4" r="2"/><circle cx="18.2" cy="11.2" r="1.9"/></svg>Sir Commits pet <b class="check" id="pet-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
+      <button type="button" id="pet-toggle"><svg class="ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="4.6" ry="3.9"/><circle cx="5.8" cy="11.2" r="1.9"/><circle cx="9.6" cy="8.4" r="2"/><circle cx="14.4" cy="8.4" r="2"/><circle cx="18.2" cy="11.2" r="1.9"/></svg>Desktop pet <b class="check" id="pet-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
+      <label class="size-head pet-picker" hidden><span>Character</span><select id="pet-choice"></select></label>
       <button type="button" id="pet-roam-toggle"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18M3 12h18"/><path d="m9 5 3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg>Pet roaming <b class="check" id="pet-roam-check"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 8.6 3.4 3.2L13 4.8"/></svg></b></button>
     </div>
 
     <form class="form" id="widget-form" hidden>
-      <input id="widget-user" type="text" placeholder="GitHub username" maxlength="39" spellcheck="false" aria-label="GitHub username" />
-      <button type="submit">Save</button>
+      <label for="widget-user">GitHub username</label>
+      <div class="field"><span aria-hidden="true">@</span><input id="widget-user" type="text" placeholder="username" maxlength="40" autocapitalize="off" autocomplete="off" spellcheck="false" /></div>
+      <button type="button" id="widget-form-cancel">Cancel</button>
+      <button type="submit">Show</button>
     </form>
 
     <div class="hero" aria-live="polite">
@@ -690,7 +870,7 @@
     </section>
 
     <div class="foot">
-      <p class="status" id="widget-status">Click @username to load a profile.</p>
+      <p class="status" id="widget-status">Set a username to load a profile.</p>
     </div>
 
     <button type="button" class="resize-grip" id="resize-grip" aria-label="Resize widget" title="Drag to resize">
@@ -701,6 +881,7 @@
   </main>
 
   <script src="/bridge.js"></script>
+  <script src="/heat.js"></script>
   <script src="/widget.js"></script>
 </body>
 </html>

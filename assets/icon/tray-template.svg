@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="212 211 600 600">
+  <!-- macOS menu bar template: only its shape is used, the system picks the colour -->
+  <path fill-rule="evenodd" d="M548 236C560 340 700 420 700 598C700 706 616 790 512 790C408 790 324 706 324 598C324 520 362 462 404 424C410 470 432 496 460 500C452 400 476 300 548 236ZM512 556A64 64 0 1 0 512 684A64 64 0 1 0 512 556Z"/>
+</svg>

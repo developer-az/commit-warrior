@@ -1,122 +1,50 @@
 /**
- * Shared visual system for README SVG cards.
- * Pure SVG, Camo-safe tokens and helpers.
+ * Shared visual system for README SVG cards. src-tauri/src/cards.rs is its Rust
+ * twin: change both, then run `node scripts/update-card-goldens.mjs` and both suites.
+ *
+ * GitHub shows these as images: no web fonts, no blur. So the look is a calm solid
+ * surface, system type, hairlines instead of boxes, and one accent (`ring`).
  */
 
-const FONT_FAMILY = "'Segoe UI', Ubuntu, -apple-system, sans-serif";
+const FONT_FAMILY = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Ubuntu, 'Helvetica Neue', sans-serif";
 
+// heat: an empty day, then three clearly separate strengths (see public/heat.js).
 const THEMES = {
   default: {
-    title: "#3fb950",
-    text: "#e6edf3",
-    icon: "#3fb950",
-    bg: "#0d1117",
-    bg2: "#090d13",
-    surface: "#161b22",
-    surface2: "#1c2430",
-    border: "#30363d",
-    grid: "#212832",
-    ring: "#2ea043",
-    accent: "#58a6ff",
-    accent2: "#d29922",
-    muted: "#8b949e",
-    glow: "0.10",
+    title: "#f3f5f7", text: "#f3f5f7", muted: "#a3abb5", bg: "#1d2025", bg2: "#17191d",
+    border: "#ffffff26", grid: "#ffffff1a", track: "#ffffff1f", ring: "#4cc968",
+    heat: ["#282c32", "#2c7d43", "#43b862", "#97f0aa"],
   },
   dark: {
-    title: "#58a6ff",
-    text: "#e6edf3",
-    icon: "#58a6ff",
-    bg: "#0d1117",
-    bg2: "#080c12",
-    surface: "#141b24",
-    surface2: "#1a2431",
-    border: "#30363d",
-    grid: "#202a36",
-    ring: "#1f6feb",
-    accent: "#58a6ff",
-    accent2: "#bc8cff",
-    muted: "#8b949e",
-    glow: "0.10",
+    title: "#f3f5f7", text: "#f3f5f7", muted: "#a3abb5", bg: "#1b1f27", bg2: "#14171e",
+    border: "#ffffff26", grid: "#ffffff1a", track: "#ffffff1f", ring: "#5aa9ff",
+    heat: ["#272c35", "#2c7d43", "#43b862", "#97f0aa"],
   },
   radical: {
-    title: "#fe428e",
-    text: "#a9fef7",
-    icon: "#f8d847",
-    bg: "#141321",
-    bg2: "#0e0d18",
-    surface: "#1c192c",
-    surface2: "#25203a",
-    border: "#fe428e55",
-    grid: "#3a2a44",
-    ring: "#fe428e",
-    accent: "#fe428e",
-    accent2: "#f8d847",
-    muted: "#a9fef799",
-    glow: "0.12",
+    title: "#ff5c9e", text: "#a9fef7", muted: "#83bfc0", bg: "#1e1a2f", bg2: "#151322",
+    border: "#fe428e55", grid: "#ffffff1a", track: "#ffffff1f", ring: "#fe428e",
+    heat: ["#2b2643", "#94296a", "#fe5a9b", "#f8d847"],
   },
   tokyonight: {
-    title: "#7aa2f7",
-    text: "#c0caf5",
-    icon: "#bb9af7",
-    bg: "#1a1b27",
-    bg2: "#14151f",
-    surface: "#202233",
-    surface2: "#282b40",
-    border: "#70a5fd44",
-    grid: "#2f3348",
-    ring: "#7aa2f7",
-    accent: "#7aa2f7",
-    accent2: "#bb9af7",
-    muted: "#8991b8",
-    glow: "0.12",
+    title: "#8fb1fa", text: "#c8d2f7", muted: "#959dc6", bg: "#20222f", bg2: "#1a1b27",
+    border: "#70a5fd44", grid: "#ffffff1a", track: "#ffffff1f", ring: "#7aa2f7",
+    heat: ["#2b2e42", "#4a66ad", "#7aa2f7", "#d2c1ff"],
   },
+  // No surface of its own, so every tone has to read on white and on dark pages.
   transparent: {
-    title: "#3fb950",
-    text: "#e6edf3",
-    icon: "#3fb950",
-    bg: "#00000000",
-    bg2: "#00000000",
-    surface: "#ffffff0d",
-    surface2: "#ffffff14",
-    border: "#00000000",
-    grid: "#ffffff1a",
-    ring: "#2ea043",
-    accent: "#58a6ff",
-    accent2: "#d29922",
-    muted: "#8b949e",
-    glow: "0",
+    title: "#768390", text: "#768390", muted: "#768390", bg: "#00000000", bg2: "#00000000",
+    border: "#00000000", grid: "#8080803d", track: "#80808038", ring: "#2da44e",
+    heat: ["#80808029", "#2da44e80", "#2da44ec0", "#2da44e"],
   },
   professional: {
-    title: "#9bc0ec",
-    text: "#e8eef6",
-    icon: "#7fa9dd",
-    bg: "#0e151f",
-    bg2: "#0a1018",
-    surface: "#16212e",
-    surface2: "#1c2a3a",
-    border: "#29394d",
-    grid: "#223042",
-    ring: "#7fa9dd",
-    accent: "#9bc0ec",
-    accent2: "#d4b27a",
-    muted: "#8a99ad",
-    glow: "0.14",
+    title: "#eef3f9", text: "#eef3f9", muted: "#9dabbd", bg: "#18222e", bg2: "#111923",
+    border: "#ffffff26", grid: "#ffffff1a", track: "#ffffff1f", ring: "#8db9ee",
+    heat: ["#243140", "#5c8a67", "#c9aa78", "#f8ebc6"],
   },
   light: {
-    title: "#0969da",
-    text: "#1f2328",
-    icon: "#1a7f37",
-    bg: "#ffffff",
-    bg2: "#f5f7fa",
-    surface: "#f6f8fa",
-    surface2: "#edf1f6",
-    border: "#d0d7de",
-    grid: "#e1e7ee",
-    ring: "#0969da",
-    accent: "#0969da",
-    accent2: "#9a6700",
-    muted: "#656d76",
-    glow: "0.05",
+    title: "#1d1d20", text: "#1d1d20", muted: "#5f6570", bg: "#ffffff", bg2: "#f6f7f9",
+    border: "#00000024", grid: "#00000014", track: "#00000014", ring: "#0a6ddb",
+    heat: ["#ebedf0", "#79cd8d", "#2b9649", "#0f5427"],
   },
 };
 
@@ -208,115 +136,57 @@ function truncateText(text, maxWidth, fontSize) {
   return `${s.slice(0, maxChars - 1)}…`;
 }
 
-function textTag(x, y, content, opts = {}) {
-  const attrs = [
-    `x="${num(x)}"`,
-    `y="${num(y)}"`,
-    opts.anchor ? `text-anchor="${opts.anchor}"` : "",
-    opts.fill ? `fill="${opts.fill}"` : "",
-    opts.size != null ? `font-size="${opts.size}"` : "",
-    opts.weight != null ? `font-weight="${opts.weight}"` : "",
-    opts.spacing != null ? `letter-spacing="${opts.spacing}"` : "",
-    opts.opacity != null
-      ? `${opts.fillOpacity ? "fill-opacity" : "stroke-opacity"}="${opts.opacity}"`
-      : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  return `<text ${attrs}>${escapeXml(content)}</text>`;
+function textTag(x, y, content, { fill, size, weight = 400, anchor }) {
+  const end = anchor ? ` text-anchor="${anchor}"` : "";
+  return `<text x="${num(x)}" y="${num(y)}"${end} fill="${fill}" font-size="${num(size)}" font-weight="${weight}">${escapeXml(content)}</text>`;
 }
 
-function frameDefs(id, theme) {
-  return `<defs>
-    <linearGradient id="${id}-bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="${theme.bg}"/>
-      <stop offset="100%" stop-color="${theme.bg2 || theme.bg}"/>
-    </linearGradient>
-    <radialGradient id="${id}-glow" cx="18%" cy="0%" r="85%">
-      <stop offset="0%" stop-color="${theme.accent}" stop-opacity="${theme.glow ?? "0.1"}"/>
-      <stop offset="100%" stop-color="${theme.accent}" stop-opacity="0"/>
-    </radialGradient>
-  </defs>`;
+const hairline = (x1, y1, x2, y2, theme) =>
+  `<path d="M${num(x1)} ${num(y1)}L${num(x2)} ${num(y2)}" stroke="${theme.grid}"/>`;
+
+/** A ring filled clockwise from the top; `ratio` is 0 to 1. */
+function ringMeter(cx, cy, r, ratio, theme) {
+  const length = 2 * Math.PI * r;
+  const track = `<circle cx="${num(cx)}" cy="${num(cy)}" r="${r}" fill="none" stroke="${theme.track}" stroke-width="6"/>`;
+  if (!(ratio > 0)) return track;
+  return `${track}<circle cx="${num(cx)}" cy="${num(cy)}" r="${r}" fill="none" stroke="${theme.ring}" stroke-width="6" stroke-dasharray="${num(ratio * length)} ${num(length)}" stroke-linecap="round" transform="rotate(-90 ${num(cx)} ${num(cy)})"/>`;
 }
 
-function frameRects(id, width, height, hideBorder, theme) {
-  const border = hideBorder ? "none" : theme.border;
-  return `<rect x="0.5" y="0.5" width="${num(width - 1)}" height="${num(height - 1)}" rx="14" fill="url(#${id}-bg)"/>
-  <rect x="1" y="1" width="${num(width - 2)}" height="${num(height - 2)}" rx="13" fill="url(#${id}-glow)"/>
-  <rect x="0.5" y="0.5" width="${num(width - 1)}" height="${num(height - 1)}" rx="14" fill="none" stroke="${border}" stroke-width="1"/>
-  <rect x="18" y="1" width="${num(Math.max(0, width - 36))}" height="1" fill="#ffffff" fill-opacity="0.08"/>`;
+/** Card title on the left, a quiet note (login, count) on the right. */
+function header(width, title, note, theme) {
+  const noteW = note ? note.length * 6 + 16 : 0;
+  const tag = textTag(22, 34, truncateText(title, width - 44 - noteW, 15), {
+    fill: theme.title, size: 15, weight: 600,
+  });
+  return note ? tag + textTag(width - 22, 34, note, { fill: theme.muted, size: 11, anchor: "end" }) : tag;
 }
 
-function brandMark(x, y, theme, size = 26) {
-  const c = size / 2;
-  return `<g transform="translate(${num(x)},${num(y)})">
-    <rect x="0.5" y="0.5" width="${num(size - 1)}" height="${num(size - 1)}" rx="${num(size * 0.28)}" fill="${theme.surface}" stroke="${theme.border}"/>
-    <line x1="${num(size * 0.22)}" y1="${num(c)}" x2="${num(size * 0.78)}" y2="${num(c)}" stroke="${theme.accent}" stroke-opacity="0.55" stroke-width="1.5" stroke-linecap="round"/>
-    <circle cx="${num(c)}" cy="${num(c)}" r="${num(size * 0.17)}" fill="${theme.icon}"/>
-    <circle cx="${num(c)}" cy="${num(c)}" r="${num(size * 0.06)}" fill="${theme.surface}"/>
-  </g>`;
-}
-
-function loginChip(rightX, y, login, theme) {
-  if (!login) return "";
-  const label = `@${login}`;
-  const w = Math.max(44, Math.round(label.length * 5.4 + 18));
-  const h = 22;
-  const x = rightX - w;
-  return `<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" rx="11" fill="${theme.surface}" stroke="${theme.border}"/>
-    ${textTag(x + w / 2, y + 14.8, label, {
-      anchor: "middle",
-      fill: theme.muted,
-      size: "9.5",
-      weight: "500",
-    })}`;
-}
-
-function pillChip(x, y, w, h, label, theme, valueFill) {
-  return `<rect x="${num(x)}" y="${num(y)}" width="${num(w)}" height="${num(h)}" rx="${num(h / 2)}" fill="${theme.surface}" stroke="${theme.border}"/>
-    ${textTag(x + w / 2, y + h / 2 + 3.4, label, {
-      anchor: "middle",
-      fill: valueFill || theme.muted,
-      size: "9.5",
-      weight: "500",
-    })}`;
-}
-
-function emptyCard({
-  id,
-  width,
-  height,
-  title,
-  message,
-  theme,
-  hideBorder,
-  ariaLabel,
-}) {
-  const contentY = 52;
-  const contentH = height - contentY - 16;
+/** The surface every card sits on: soft vertical shade, hairline rim, round corners. */
+function card({ id, width, height, title, ariaLabel, theme, hideBorder }, body) {
+  const [w, h] = [num(width), num(height)];
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="${num(width)}" height="${num(height)}" viewBox="0 0 ${num(width)} ${num(height)}" role="img" aria-label="${escapeXml(ariaLabel || title)}" font-family="${FONT_FAMILY}">
-  <title>${escapeXml(title)}</title>
-  ${frameDefs(id, theme)}
-  ${frameRects(id, width, height, hideBorder, theme)}
-  ${brandMark(20, 14, theme)}
-  ${textTag(54, 33, title, { fill: theme.title, size: "16", weight: "600" })}
-  <rect x="20" y="${num(contentY)}" width="${num(width - 40)}" height="${num(contentH)}" rx="12" fill="${theme.surface}" stroke="${theme.border}" stroke-opacity="0.7"/>
-  ${textTag(width / 2, contentY + contentH / 2 + 4, message, {
-    anchor: "middle",
-    fill: theme.muted,
-    size: "11.5",
-    weight: "400",
-  })}
+<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeXml(ariaLabel || title)}" font-family="${FONT_FAMILY}">
+<title>${escapeXml(title)}</title>
+<defs><linearGradient id="${id}-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${theme.bg}"/><stop offset="1" stop-color="${theme.bg2}"/></linearGradient></defs>
+<rect width="${w}" height="${h}" rx="22" fill="url(#${id}-bg)"/>
+<rect x="0.5" y="0.5" width="${num(width - 1)}" height="${num(height - 1)}" rx="21.5" fill="none" stroke="${hideBorder ? "none" : theme.border}" stroke-width="1"/>
+${body}
 </svg>`;
 }
 
+function emptyCard({ message, ...frame }) {
+  const { width, height, title, theme } = frame;
+  return card(
+    frame,
+    header(width, title, "", theme) +
+      textTag(width / 2, height / 2 + 16, message, { fill: theme.muted, size: 12, anchor: "middle" })
+  );
+}
+
 module.exports = {
-  FONT_FAMILY,
   MONTHS,
   THEMES,
   escapeXml,
-  formatNumber,
   formatCount,
   formatValue,
   formatDateRange,
@@ -326,10 +196,9 @@ module.exports = {
   fitFontSize,
   truncateText,
   textTag,
-  frameDefs,
-  frameRects,
-  brandMark,
-  loginChip,
-  pillChip,
+  hairline,
+  ringMeter,
+  header,
+  card,
   emptyCard,
 };

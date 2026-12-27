@@ -1,8 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#0d1117" />
-  <g fill="none" stroke="#3fb950" stroke-width="2.4" stroke-linecap="round">
-    <circle cx="16" cy="16" r="5" />
-    <path d="M3 16h8M21 16h8" />
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="96 96 832 832">
+  <!-- Same drawing as assets/icon/app-icon.svg without the macOS margins -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4fd06d"/><stop offset="1" stop-color="#14863c"/></linearGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".5" stop-color="#fff" stop-opacity=".08"/></linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="188" fill="url(#g)"/>
+  <rect x="103" y="103" width="818" height="818" rx="185" fill="none" stroke="url(#r)" stroke-width="6"/>
+  <path transform="translate(512 512) scale(1.12) translate(-512 -516)" fill="#fff" fill-rule="evenodd" d="M548 236C560 340 700 420 700 598C700 706 616 790 512 790C408 790 324 706 324 598C324 520 362 462 404 424C410 470 432 496 460 500C452 400 476 300 548 236ZM512 556A64 64 0 1 0 512 684A64 64 0 1 0 512 556Z"/>
 </svg>
-
