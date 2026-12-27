@@ -117,17 +117,17 @@ pub(crate) fn style_widget(window: &tauri::Window) {
         apply_widget_region(window);
     }
     #[cfg(not(target_os = "macos"))]
-    sync_widget_webview(window);
+    pin_webview(window, "widget-view");
 }
 
 /// The child webview has explicit bounds and does not follow the window.
 /// Re-pin it to the window's outer size every time the shell is polished so a
 /// resize/focus cycle cannot leave it offset (which reads as square corners
-/// and a caption strip along the top of the card).
+/// and a caption strip along the top of the card, or a bar above the pet).
 #[cfg(not(target_os = "macos"))]
-fn sync_widget_webview(window: &tauri::Window) {
+fn pin_webview(window: &tauri::Window, view: &str) {
     if let Ok(size) = window.outer_size() {
-        if let Some(webview) = window.app_handle().get_webview("widget-view") {
+        if let Some(webview) = window.app_handle().get_webview(view) {
             let _ = webview.set_size(size);
             let _ = webview.set_position(tauri::PhysicalPosition::new(0, 0));
         }
@@ -291,6 +291,7 @@ pub(crate) fn style_pet(window: &tauri::Window) {
     let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
     #[cfg(target_os = "windows")]
     strip_caption(window);
+    pin_webview(window, "pet-view");
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -657,6 +658,7 @@ fn build_web_pet(app: &tauri::App, pet_startup: PetStartup) -> tauri::Result<()>
                             };
                             if style & 0x00C4_0000 != 0 {
                                 strip_caption(&window);
+                                pin_webview(&window, "pet-view");
                             }
                         }
                     }

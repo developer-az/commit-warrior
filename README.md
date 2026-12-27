@@ -40,7 +40,13 @@ The app adds a widget and a pet to the same profile page. It lives in the menu b
   <img src="docs/widgets.png" alt="The widget in its tinted, clear and full color finishes" width="860" />
 </p>
 
-Your rank, streak, today's contributions and the last 26 weeks, on a card you can drag anywhere and size from 200 to 720 points. The `•••` menu has the finish, six accents or your own colour, and what the card shows. The picture uses the card's own glass, as on Windows; on a Mac the glass comes from macOS and follows light and dark mode. Full color is Mac only.
+Your rank, streak, today's contributions and the last 26 weeks, on a card you can drag anywhere and size from 200 to 720 points. The `•••` menu has the finish, six accents or your own colour, and what the card shows. The picture shows the Mac style in tinted, clear and full color; on your desktop, macOS supplies the glass, and the card follows light and dark mode.
+
+The Windows widget has the same figures in its own dark style, with the tinted and clear finishes:
+
+<p align="center">
+  <img src="docs/widget-windows.png" alt="The widget on Windows" width="280" />
+</p>
 
 ### Pets
 

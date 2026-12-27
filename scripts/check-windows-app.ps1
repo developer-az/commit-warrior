@@ -1,5 +1,5 @@
 # Installs the given installer, starts the app and checks that its windows are really
-# there: visible, titled, responding and with a web page inside. Saves a picture of the
+# there: visible, responding and with a web page inside. Saves a picture of the
 # screen next to the installer. Used by the release workflow.
 param([Parameter(Mandatory)][string]$Installer, [Parameter(Mandatory)][string]$Picture)
 $ErrorActionPreference = "Stop"
@@ -16,7 +16,7 @@ public static class Win {
   [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect r);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
-  public class Info { public string Title, Class; public bool Visible, Hung, Page; public int Width, Height; }
+  public class Info { public string Title, Class; public bool Visible, Hung, Page; public int Width, Height, PageLeft, PageTop, PageWidth, PageHeight; }
   static string Name(IntPtr h) { var s = new StringBuilder(256); GetClassNameW(h, s, 256); return s.ToString(); }
   public static List<Info> Of(uint wanted) {
     var all = new List<Info>();
@@ -27,7 +27,7 @@ public static class Win {
       Rect r; GetWindowRect(h, out r);
       var i = new Info { Title = t.ToString(), Class = Name(h), Visible = IsWindowVisible(h), Hung = IsHungAppWindow(h), Width = r.Right - r.Left, Height = r.Bottom - r.Top };
       // The page itself is drawn by WebView2's own process in a window of this class.
-      EnumChildWindows(h, (c, x) => { if (Name(c) == "Chrome_RenderWidgetHostHWND") i.Page = true; return true; }, IntPtr.Zero);
+      EnumChildWindows(h, (c, x) => { if (Name(c) == "Chrome_RenderWidgetHostHWND") { Rect q; GetWindowRect(c, out q); i.Page = true; i.PageLeft = q.Left - r.Left; i.PageTop = q.Top - r.Top; i.PageWidth = q.Right - q.Left; i.PageHeight = q.Bottom - q.Top; } return true; }, IntPtr.Zero);
       all.Add(i); return true;
     }, IntPtr.Zero);
     return all;
@@ -42,15 +42,17 @@ Start-Sleep 25
 $app.Refresh()
 if ($app.HasExited) { throw "The app stopped by itself with $($app.ExitCode)" }
 $windows = [Win]::Of($app.Id)
-$windows | Format-Table Title, Class, Visible, Hung, Page, Width, Height -AutoSize | Out-String -Width 200 | Write-Host
-Write-Host "PowerShell's main window: '$($app.MainWindowTitle)'"
+$windows | Format-Table Title, Class, Visible, Hung, Page, Width, Height, PageLeft, PageTop, PageWidth, PageHeight -AutoSize | Out-String -Width 200 | Write-Host
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 $image = [Drawing.Bitmap]::new($area.Width, $area.Height)
 [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
 $image.Save([IO.Path]::GetFullPath($Picture, $PWD.Path))
 Stop-Process -Id $app.Id
-foreach ($title in "Commit Warrior", "Commit Warrior Widget") {
-  $found = $windows | Where-Object { $_.Title -eq $title -and $_.Visible -and $_.Page -and -not $_.Hung -and $_.Width -gt 100 -and $_.Height -gt 100 }
-  if (-not $found) { throw "'$title' is not on screen with a page in it" }
-}
+# The widget and the pet have no title: the app blanks it with the title bar. Their page
+# must cover the whole window, or a strip of the title bar shows.
+$good = $windows | Where-Object { $_.Visible -and $_.Page -and -not $_.Hung }
+$bare = $good | Where-Object { -not $_.Title -and $_.PageLeft -eq 0 -and $_.PageTop -eq 0 -and $_.PageWidth -eq $_.Width -and $_.PageHeight -eq $_.Height }
+if (-not ($good | Where-Object { $_.Title -eq "Commit Warrior" -and $_.Width -gt 300 })) { throw "The main window is not on screen with a page in it" }
+if (-not ($bare | Where-Object { $_.Width -ge 380 -and $_.Width -eq $_.Height })) { throw "The widget is not on screen with a page that fills it" }
+if (-not ($bare | Where-Object { $_.Width -ge 160 -and $_.Height -gt $_.Width })) { throw "The pet is not on screen with a page that fills it" }
