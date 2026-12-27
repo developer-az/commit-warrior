@@ -5,28 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Sir Commits</title>
   <style>
-    @font-face {
-      font-family: "Inter";
-      font-style: normal;
-      font-weight: 100 900;
-      font-display: swap;
-      src: url("/fonts/inter-latin.woff2") format("woff2");
-      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-    }
-    @font-face {
-      font-family: "Inter";
-      font-style: normal;
-      font-weight: 100 900;
-      font-display: swap;
-      src: url("/fonts/inter-latin-ext.woff2") format("woff2");
-      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EE3, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-    }
     :root {
-      color-scheme: dark;
+      color-scheme: light dark;
       --a-from: #45e06a;
       --a-to: #58a6ff;
-      --ink: #f5f7fa;
-      --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      /* The window is transparent and CSS cannot blur the desktop behind it, so the
+         bubble is nearly solid: it has to read over any wallpaper on its own. */
+      --bubble: rgba(249, 249, 251, 0.94);
+      --bubble-ink: #1d1d20;
+      --bubble-rim: rgba(0, 0, 0, 0.12);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bubble: rgba(42, 42, 48, 0.94);
+        --bubble-ink: #f5f5f8;
+        --bubble-rim: rgba(255, 255, 255, 0.18);
+      }
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; }
@@ -38,77 +33,50 @@
     }
     .stop-from { stop-color: var(--a-from); }
     .stop-to { stop-color: var(--a-to); }
-    /* Bubble lives in its own reserved strip at the top of the window, so it
-       never sits on top of the pet — the sprite anchors to the bottom. */
-    /* Cute sticker speech bubble, matched to the sprite art: cream fill,
-       soft plum-brown outline, chunky offset shadow, warm plum text with a
-       tiny gold sparkle (his star badge, in miniature). */
-    /* The anchor carries the pop-in animation and holds the tail, so the
-       bubble text can be replaced freely without touching the tail. */
+    /* The bubble has its own strip at the top of the window and sits at the bottom
+       of it, just above the pet's ears. pet.js moves the sides in when part of the
+       window hangs over a screen edge. */
     .bubble-anchor {
       position: absolute;
-      top: 4px;
-      left: 50%;
-      /* Fixed width, not max-width: with left:50% a shrink-to-fit box was
-         capped at half the window, which forced long phrases onto 3-4 lines.
-         152px in a 160px window fits every phrase in two rows. */
-      width: 152px;
-      transform: translateX(-50%) translateY(-4px) scale(0.85);
-      transform-origin: 50% 100%;
+      top: 6px;
+      left: 6px;
+      right: 6px;
+      height: 74px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
       opacity: 0;
       pointer-events: none;
-      transition: opacity 0.18s ease, transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: opacity 0.24s ease;
       z-index: 3;
     }
-    .bubble-anchor.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+    .bubble-anchor.show { opacity: 1; }
     .bubble {
       position: relative;
-      width: 100%;
-      padding: 7px 11px;
-      border-radius: 20px;
-      background: #fffaf0;
-      border: 2.5px solid #503848;
-      box-shadow: 3px 3px 0 rgba(80, 56, 72, 0.35), 0 10px 22px rgba(0, 0, 0, 0.2);
-      color: #503848;
-      font-size: 10.5px;
-      font-weight: 700;
-      line-height: 1.3;
-      letter-spacing: -0.01em;
+      max-width: 100%;
+      padding: 6px 11px 7px;
+      border-radius: 14px;
+      background: var(--bubble);
+      box-shadow: 0 0 0 0.5px var(--bubble-rim), 0 2px 7px rgba(0, 0, 0, 0.13);
+      color: var(--bubble-ink);
+      font-size: 11.5px;
+      font-weight: 450;
+      line-height: 1.32;
       text-align: center;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
     }
-    /* Tail: an SVG whose outline is stroked, so the two slanted edges join the
-       bubble border cleanly. (The old rotated square cut a notch through the
-       border and left a stray cream wedge inside the bubble.) Its base sits on
-       the border band and covers it, leaving a gap that the tail fills. */
-    .bubble-tail {
+    /* A small nub; it only says who is talking. */
+    .bubble::after {
+      content: "";
       position: absolute;
-      left: 58px;
-      bottom: -11.5px;
-      width: 26px;
-      height: 14px;
-      overflow: visible;
-    }
-    .bubble-tail .tail-fill { fill: #fffaf0; }
-    .bubble-tail .tail-line {
-      fill: none;
-      stroke: #503848;
-      stroke-width: 2.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-    body.face-left .bubble-tail { left: auto; right: 58px; transform: scaleX(-1); }
-    .bubble::before {
-      content: "✦";
-      color: #e8a93d;
-      font-size: 9px;
-      margin-right: 4px;
-    }
-    /* Long messages step down a size; the fixed 152px width keeps even the
-       longest phrase at two lines. */
-    .bubble.long {
-      font-size: 9.5px;
-      line-height: 1.25;
-      padding: 6px 9px;
+      top: 100%;
+      left: calc(50% - 5px);
+      width: 10px;
+      height: 4px;
+      background: var(--bubble);
+      clip-path: polygon(0 0, 100% 0, 58% 88%, 50% 100%, 42% 88%);
     }
 
     .pet-wrap {
@@ -128,10 +96,10 @@
       transition: transform 0.2s ease;
     }
     body.face-left .pet-wrap svg { transform: scaleX(-1); }
-    /* Generated sprite take (animated WebPs). The square cell keeps the key
-       pose framing, so the displayed character is smaller than the cell;
-       150px makes the cat itself roughly the SVG's 116px. The hand-drawn
-       SVG stays underneath as the fallback when no sprite has loaded. */
+    /* Generated sprite take. The square cell keeps the key pose framing, so
+       the displayed character is smaller than the cell; 144px makes the cat
+       itself roughly the SVG's 116px. The hand-drawn SVG stays underneath as
+       the fallback when no sprite has loaded. */
     .sprite-box {
       display: none;
       width: 144px; height: 144px;
@@ -147,16 +115,23 @@
        the Web Animations API (steps() easing on background-position-x), so
        individual states can play different segments of a sheet. --fw is the
        displayed frame width; every sheet is 49 frames wide. */
-    .bob-wrap { width: 144px; height: 144px; transform-origin: 50% 100%; }
+    .bob-wrap { position: relative; width: 144px; height: 144px; transform-origin: 50% 100%; }
+    /* Two stacked layers let idle <-> walk <-> actions crossfade instead of
+       snapping; pet.js sets z-index/opacity and plays one sheet per layer. */
     .pet-sprite {
       --fw: 144px;
+      position: absolute; top: 0; left: 0;
       width: var(--fw); height: var(--fw);
       background-repeat: no-repeat;
       background-size: calc(49 * var(--fw)) 100%;
       background-position: 0 0;
+      opacity: 0;
+      transition: opacity 0.18s ease-out;
       user-select: none;
     }
     body[data-state="walk"] .bob-wrap { animation: walk-bob 0.28s ease-in-out infinite alternate; }
+    /* The walk sheet is a real frame-by-frame walk cycle; no extra CSS bob. */
+    body.sprite-on[data-state="walk"][data-sprite="walk"] .bob-wrap { animation: none; }
     body[data-state="walk"] .shadow { animation: walk-shadow 0.28s ease-in-out infinite alternate; }
     /* faceDir() adds this on an actual flip; later + equal specificity to the
        walk rule above so the squash wins for its 140ms even mid-walk. */
@@ -166,17 +141,35 @@
       position: absolute;
       top: 0; right: 10px;
       display: flex; align-items: flex-start; gap: 2px;
-      color: var(--a-to);
-      font-weight: 700;
+      color: #fff;
+      font-weight: 500;
+      text-shadow: 0 0.5px 2px rgba(0, 0, 0, 0.55);
       opacity: 0;
-      transition: opacity 0.2s ease;
+      transition: opacity 0.4s ease;
       pointer-events: none;
     }
-    .sprite-zzz span { animation: zzz-float 2.4s ease-in-out infinite; }
-    .sprite-zzz span:nth-child(1) { font-size: 10px; margin-top: 10px; animation-delay: 0s; }
-    .sprite-zzz span:nth-child(2) { font-size: 13px; margin-top: 5px; animation-delay: 0.3s; }
-    .sprite-zzz span:nth-child(3) { font-size: 17px; margin-top: 0; animation-delay: 0.6s; }
+    .sprite-zzz span { animation: zzz-float 3.6s ease-in-out infinite; }
+    /* No invisible animation keeping the compositor awake while he is up. */
+    body:not([data-state="sleep"]) .sprite-zzz span { animation: none; }
+    .sprite-zzz span:nth-child(1) { font-size: 9px; margin-top: 10px; animation-delay: 0s; }
+    .sprite-zzz span:nth-child(2) { font-size: 11px; margin-top: 5px; animation-delay: 0.3s; }
+    .sprite-zzz span:nth-child(3) { font-size: 14px; margin-top: 0; animation-delay: 0.6s; }
     body.sprite-on[data-state="sleep"] .sprite-zzz { opacity: 1; }
+    /* 3D pet: one transparent canvas over the whole window, so a raised tail or
+       a jump is never clipped. It draws its own contact shadow. Drawn under the
+       bubble, and clicks go to .pet-wrap below it. */
+    .pet-canvas {
+      display: none;
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+    body.pet3d-on .pet-canvas { display: block; }
+    body.pet3d-on .pet-wrap svg, body.pet3d-on .sprite-box, body.pet3d-on .shadow { display: none; }
+    body.pet3d-on[data-state="sleep"] .sprite-zzz { opacity: 0.85; }
+    body.pet3d-on .sprite-zzz { top: 34px; right: 22px; z-index: 2; }
+    body.pet3d-on.face-left .sprite-zzz { right: auto; left: 22px; }
     .shadow {
       position: absolute;
       bottom: 5px;
@@ -269,38 +262,27 @@
       to { transform: translateY(-3px); }
     }
     @keyframes zzz-float {
-      0%, 100% { transform: translateY(0); opacity: 0.85; }
-      50% { transform: translateY(-4px); opacity: 1; }
+      0%, 100% { transform: translateY(0); opacity: 0.6; }
+      50% { transform: translateY(-2.5px); opacity: 1; }
     }
     @media (prefers-reduced-motion: reduce) {
-      /* Animated WebPs cannot be paused from CSS; fall back to the SVG,
-         whose own animations are disabled below. */
-      body.sprite-on .sprite-box { display: none; }
-      body.sprite-on .pet-wrap svg { display: block; }
-      .body, .tail, .zzz text { animation: none; }
-      body[data-state="walk"] .bob-wrap, body[data-state="walk"] .shadow,
-      body[data-state="sleep"] .bob-wrap { animation: none; }
-      body[data-state="wave"] .arm-wave, body[data-state="wait"] .arm-wave,
-      body[data-state="jump"] .body, body[data-state="carry"] .body,
-      body[data-state="walk"] .body, body[data-state="walk"] .foot-l,
-      body[data-state="walk"] .foot-r { animation: none; }
-      .bubble-anchor, .pet-wrap svg, .face { transition: none; }
+      /* !important: the per-state rules above are more specific than any plain
+         override here. pet.js also skips its sprite animations. */
+      *, *::before, *::after { animation: none !important; transition: none !important; }
     }
   </style>
 </head>
 <body data-state="idle">
   <div class="bubble-anchor" id="pet-bubble-anchor">
     <div class="bubble" id="pet-bubble" role="status"></div>
-    <svg class="bubble-tail" viewBox="0 0 26 14" aria-hidden="true" focusable="false">
-      <path class="tail-fill" d="M1.4 -2.5 L24.6 -2.5 L24.6 0 L14.2 11.6 Q13 13.3 11.8 11.6 L1.4 0 Z" />
-      <path class="tail-line" d="M1.4 0 L11.8 11.6 Q13 13.3 14.2 11.6 L24.6 0" />
-    </svg>
   </div>
   <div class="shadow"></div>
+  <canvas class="pet-canvas" id="pet-canvas" role="img" aria-label="Sir Commits"></canvas>
   <div class="pet-wrap" id="pet-zone" title="Click to open your stats · drag to move me">
     <div class="sprite-box" aria-hidden="true">
       <div class="bob-wrap">
         <div id="pet-sprite" class="pet-sprite" role="img" aria-label="Sir Commits animated sprite"></div>
+        <div id="pet-sprite-alt" class="pet-sprite" aria-hidden="true"></div>
       </div>
     </div>
     <div class="sprite-zzz" aria-hidden="true"><span>z</span><span>z</span><span>z</span></div>
@@ -403,6 +385,7 @@
     </svg>
   </div>
   <script src="/bridge.js"></script>
+  <script src="/pet-switch.js"></script>
   <script src="/pet.js"></script>
 </body>
 </html>

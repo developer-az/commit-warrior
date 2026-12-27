@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "default": "sir-commits",
+  "pets": [
+    {
+      "id": "sir-commits",
+      "name": "Sir Commits",
+      "about": "ginger-and-white kitten",
+      "model": "/pets/sir-commits/model.glb",
+      "sprites": {
+        "idle": "/pets/sir-commits/idle-sheet.webp",
+        "wave": "/pets/sir-commits/wave-sheet.webp"
+      },
+      "spritesSource": "Generated with Higgsfield (Muse Image 2.0, Seedance 2.5) from this project's own prompts in scripts/gen-pet.mjs, then keyed with scripts/build-pet-sprites.mjs. License not verified; the license field below covers the 3D model only.",
+      "source": "Original geometry, built from assets/pet-source/sir-commits/recipe.json",
+      "license": "ISC, same as this project"
+    },
+    {
+      "id": "captain-merge",
+      "name": "Captain Merge",
+      "about": "cream puppy with folded ears",
+      "model": "/pets/captain-merge/model.glb",
+      "source": "Original geometry, built from assets/pet-source/captain-merge/recipe.json",
+      "license": "ISC, same as this project"
+    }
+  ]
+}

@@ -1,34 +1,38 @@
-[
-  {
-    "action": "wave",
-    "request_id": "01a26d7a-b777-72b2-8271-7774c9cba1c9",
-    "status_url": "https://api.higgsfield.ai/requests/01a26d7a-b777-72b2-8271-7774c9cba1c9/status",
-    "status": "completed",
-    "output": "public/pets/sir-commits/wave.mp4",
-    "video_url": "https://d3u0tzju9qaucj.cloudfront.net/3e4211b2-de54-4e1b-bd1a-485d2e63241a/01a26d7a-b777-72b2-8271-7774c9cba1c9/458fd37b-495e-4f55-a24e-402333bd513e.mp4"
+{
+  "keyposes": {
+    "sitting": {
+      "kind": "sitting",
+      "request_id": "01a2b655-3851-7c19-a741-fbd60ca09e55",
+      "status_url": "https://api.higgsfield.ai/requests/01a2b655-3851-7c19-a741-fbd60ca09e55/status",
+      "status": "completed",
+      "image_url": "https://d3u0tzju9qaucj.cloudfront.net/3e4211b2-de54-4e1b-bd1a-485d2e63241a/01a2b655-3851-7c19-a741-fbd60ca09e55/69a26863-56e1-4a13-be5a-ce85c05819bc.png"
+    },
+    "walk": {
+      "kind": "walk",
+      "request_id": "01a2b660-9c08-7300-aa07-3d62323b9811",
+      "status_url": "https://api.higgsfield.ai/requests/01a2b660-9c08-7300-aa07-3d62323b9811/status",
+      "status": "completed",
+      "image_url": "https://d3u0tzju9qaucj.cloudfront.net/3e4211b2-de54-4e1b-bd1a-485d2e63241a/01a2b660-9c08-7300-aa07-3d62323b9811/c0ab7357-c381-45ad-b7af-408f601ec38c.png"
+    }
   },
-  {
-    "action": "jump",
-    "request_id": "01a26d7a-b83b-71bf-9a9c-56d064fc5975",
-    "status_url": "https://api.higgsfield.ai/requests/01a26d7a-b83b-71bf-9a9c-56d064fc5975/status",
-    "status": "completed",
-    "output": "public/pets/sir-commits/jump.mp4",
-    "video_url": "https://d3u0tzju9qaucj.cloudfront.net/3e4211b2-de54-4e1b-bd1a-485d2e63241a/01a26d7a-b83b-71bf-9a9c-56d064fc5975/ae16877b-dbe4-4a72-9ebe-30685e2f5780.mp4"
-  },
-  {
-    "action": "sleep",
-    "request_id": "01a26d7a-b913-783c-97cb-526ae0bf56ed",
-    "status_url": "https://api.higgsfield.ai/requests/01a26d7a-b913-783c-97cb-526ae0bf56ed/status",
-    "status": "completed",
-    "output": "public/pets/sir-commits/sleep.mp4",
-    "video_url": "https://d3u0tzju9qaucj.cloudfront.net/3e4211b2-de54-4e1b-bd1a-485d2e63241a/01a26d7a-b913-783c-97cb-526ae0bf56ed/f9ffc04c-9755-4a25-92bd-74040a5c50e3.mp4"
-  },
-  {
-    "action": "carry",
-    "request_id": "01a26d7a-b9d1-7bfe-92bc-a3503e23db53",
-    "status_url": "https://api.higgsfield.ai/requests/01a26d7a-b9d1-7bfe-92bc-a3503e23db53/status",
-    "status": "completed",
-    "output": "public/pets/sir-commits/carry.mp4",
-    "video_url": "https://d3u0tzju9qaucj.cloudfront.net/3e4211b2-de54-4e1b-bd1a-485d2e63241a/01a26d7a-b9d1-7bfe-92bc-a3503e23db53/b9c64389-090a-4a4d-8897-44d48f1537bc.mp4"
-  }
-]
+  "clips": [
+    {
+      "action": "idle",
+      "still": "sitting",
+      "output": "assets/pet-source/sir-commits/idle.mp4",
+      "request_id": "01a2b661-53e9-7d4d-ba0d-ccb92e022d3d",
+      "status_url": "https://api.higgsfield.ai/requests/01a2b661-53e9-7d4d-ba0d-ccb92e022d3d/status",
+      "status": "completed",
+      "video_url": "https://d3u0tzju9qaucj.cloudfront.net/3e4211b2-de54-4e1b-bd1a-485d2e63241a/01a2b661-53e9-7d4d-ba0d-ccb92e022d3d/f0e7eb9d-801e-4ab5-9c11-f8b96554c582.mp4"
+    },
+    {
+      "action": "wave",
+      "still": "sitting",
+      "output": "assets/pet-source/sir-commits/wave.mp4",
+      "request_id": "01a2b661-54c1-7cdc-9869-8a4327d708d7",
+      "status_url": "https://api.higgsfield.ai/requests/01a2b661-54c1-7cdc-9869-8a4327d708d7/status",
+      "status": "completed",
+      "video_url": "https://d3u0tzju9qaucj.cloudfront.net/3e4211b2-de54-4e1b-bd1a-485d2e63241a/01a2b661-54c1-7cdc-9869-8a4327d708d7/d87081d3-2240-4083-b9fb-18aa9fa4cd27.mp4"
+    }
+  ]
+}

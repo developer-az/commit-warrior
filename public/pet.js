@@ -1,8 +1,6 @@
 (() => {
   const zone = document.getElementById("pet-zone");
   const bubble = document.getElementById("pet-bubble");
-  // The anchor (not the text box) is what shows/hides, so the tail animates
-  // with the bubble and the text can be replaced without touching it.
   const bubbleAnchor = document.getElementById("pet-bubble-anchor");
   const sprite = document.getElementById("pet-sprite");
   // Showcase/test mode (CW_PET_TEST=1): cycles every state on a loop.
@@ -40,6 +38,19 @@
     root.setProperty("--a-to", to);
   }
   applyAccent();
+  // After a restart with the pet off nothing below runs, so switching him on
+  // starts the page fresh; in a running session he only pauses and resumes.
+  let started = false;
+  const power = window.__CW_PET_SWITCH__({
+    hide: () => (bridge && bridge.hidePet ? bridge.hidePet() : undefined),
+    onChange: (on) => {
+      if (started) syncPaused();
+      else if (on) location.reload();
+    },
+  });
+  if (power.isOff()) return;
+  started = true;
+
   window.addEventListener("storage", (event) => {
     if (event.key === "cw:accent" || event.key === "cw:accent-custom") applyAccent();
     if (event.key === "cw:pet-roam") {
@@ -50,30 +61,27 @@
         if (!sleeping) setState("idle");
       }
     }
-    if (event.key === "cw:pet" && event.newValue === "off" && bridge.hidePet) {
-      bridge.hidePet().catch(() => {});
-    }
+    // Picked in another window (the widget's pet menu).
+    if (event.key === "cw:pet-id") showPet(event.newValue);
   });
-
-  let petOff = false;
-  try {
-    petOff = localStorage.getItem("cw:pet") === "off";
-  } catch {
-    /* ignore */
-  }
-  if (petOff && bridge && bridge.hidePet) {
-    bridge.hidePet().catch(() => {});
-    return;
-  }
 
   const body = document.body;
 
-  // Generated sprite take: sprite sheets per state, preloaded up front.
-  // A state whose clip is missing falls back to the idle sprite, and if
-  // even idle failed to load the hand-drawn SVG underneath remains.
+  // He is drawn by the shared 3D renderer (public/pet3d). When WebGL or the model
+  // fails, the sprite sheets below take over, and if even those fail to load the
+  // hand-drawn SVG underneath remains.
+  const canvas = document.getElementById("pet-canvas");
+  let pet3d = null; // the live renderer, null while a fallback is showing
+  let petManifest = null;
+  let petEntry = null;
+  let petChoice = null; // latest chosen id; what is on screen may lag behind it
+  let petReady = false; // something final is on screen: 3D, sprite or SVG
+
+  // Sprite fallback: a state whose clip is missing falls back to the idle sprite.
+  let spriteSheets = {}; // { action: url }, from the manifest
   const SPRITE_FOR_STATE = {
     idle: "idle",
-    walk: "idle",
+    walk: "walk",
     wait: "wave",
     wave: "wave",
     jump: "jump",
@@ -82,23 +90,37 @@
   };
   const spriteAvailable = new Set();
   const spriteFailed = new Set();
+  const spriteAlt = document.getElementById("pet-sprite-alt");
+  const spriteLayers = [sprite, spriteAlt];
+  const layerAnims = new Map(spriteLayers.map((layer) => [layer, []]));
+  let frontLayer = sprite;
+  let backLayer = spriteAlt;
   let spriteName = null;
   let spriteWanted = "idle";
   // Clip player: WAAPI steps() over background-position-x (144px per frame).
   // Segment ends are exclusive, like the old CSS 0 -> -49*144px travel.
   const FRAME_PX = 144;
-  let spriteAnims = [];
+  const FADE_MS = 180;
+  const reduceMotion = Boolean(
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
   let spritePlanKey = null;
-  function cancelSpriteAnims() {
-    for (const anim of spriteAnims) {
+  let planToken = 0;
+  let crossfadeToken = 0;
+  let crossfadeTimer = null;
+  function cancelLayerAnims(layer) {
+    for (const anim of layerAnims.get(layer)) {
       try { anim.cancel(); } catch { /* ignore */ }
     }
-    spriteAnims = [];
+    layerAnims.set(layer, []);
   }
-  function animateSegment(from, to, durMs, steps, opts = {}) {
-    if (!sprite || typeof sprite.animate !== "function") return null;
+  function cancelSpriteAnims() {
+    for (const layer of spriteLayers) cancelLayerAnims(layer);
+  }
+  function animateSegment(layer, from, to, durMs, steps, opts = {}) {
+    if (!layer || typeof layer.animate !== "function" || reduceMotion) return null;
     try {
-      const anim = sprite.animate(
+      const anim = layer.animate(
         [
           { backgroundPositionX: `-${from * FRAME_PX}px` },
           { backgroundPositionX: `-${to * FRAME_PX}px` },
@@ -111,65 +133,218 @@
           fill: opts.fill || "none",
         }
       );
-      spriteAnims.push(anim);
+      layerAnims.get(layer).push(anim);
       return anim;
     } catch {
       return null;
     }
   }
+  function planSheet(layer, name, state, planKey) {
+    const token = ++planToken;
+    cancelLayerAnims(layer);
+    if (state === "sleep" && name === "sleep") {
+      // Intro once (awake -> eyes closing), then ping-pong the droopy tail
+      // of the sheet; never snap back to frame 0.
+      const intro = animateSegment(layer, 0, 16, 1333, 16, { iterations: 1, fill: "forwards" });
+      if (intro) {
+        intro.onfinish = () => {
+          if (token !== planToken || spritePlanKey !== planKey || body.dataset.state !== "sleep" || layer !== frontLayer) return;
+          cancelLayerAnims(layer);
+          animateSegment(layer, 16, 49, 2750, 33, { alternate: true });
+        };
+      }
+    } else {
+      animateSegment(layer, 0, 49, 4083, 49);
+    }
+  }
+  // New sheet: play it on the back layer, bring that layer in front and
+  // crossfade from the old one instead of snapping between poses.
+  function showSpriteLayer(name, state, planKey) {
+    const nextLayer = backLayer;
+    const prevLayer = frontLayer;
+    nextLayer.style.transition = "none";
+    nextLayer.style.opacity = "0";
+    nextLayer.style.zIndex = "2";
+    nextLayer.style.backgroundImage = `url(${spriteSheets[name]})`;
+    void nextLayer.offsetWidth; // commit the hidden start so the fade-in runs
+    nextLayer.style.transition = "";
+    nextLayer.style.opacity = "1";
+    prevLayer.style.zIndex = "1";
+    planSheet(nextLayer, name, state, planKey);
+    frontLayer = nextLayer;
+    backLayer = prevLayer;
+    spriteName = name;
+    body.dataset.sprite = name;
+    spritePlanKey = planKey;
+    clearTimeout(crossfadeTimer);
+    if (reduceMotion) {
+      prevLayer.style.transition = "none";
+      prevLayer.style.opacity = "0";
+      prevLayer.style.transition = "";
+      cancelLayerAnims(prevLayer);
+      return;
+    }
+    const token = ++crossfadeToken;
+    crossfadeTimer = setTimeout(() => {
+      if (token !== crossfadeToken) return;
+      prevLayer.style.opacity = "0";
+      cancelLayerAnims(prevLayer);
+    }, FADE_MS);
+  }
   function applySprite(state) {
+    if (pet3d) return;
     const preferred = SPRITE_FOR_STATE[state] || "idle";
     spriteWanted = preferred;
     let name = preferred;
     if (!spriteAvailable.has(name)) name = spriteAvailable.has("idle") ? "idle" : null;
     if (!name || !sprite) {
       body.classList.remove("sprite-on");
+      delete body.dataset.sprite;
       spriteName = null;
       spritePlanKey = null;
+      ++crossfadeToken;
+      clearTimeout(crossfadeTimer);
+      for (const layer of spriteLayers) {
+        layer.style.opacity = "0";
+        layer.style.backgroundImage = "";
+      }
       cancelSpriteAnims();
       return;
     }
     body.classList.add("sprite-on");
-    const isSleepPlan = state === "sleep" && name === "sleep";
-    // Walk plays the calmest contiguous idle segment (frames 16-31, paw low
-    // and horizontal there) instead of the full waving loop.
-    const isWalkPlan = state === "walk" && name === "idle";
-    const segment = isSleepPlan ? "sleep" : isWalkPlan ? "16-32" : "0-49";
+    const segment = state === "sleep" && name === "sleep" ? "sleep" : "0-49";
     const planKey = `${name}|${state}|${segment}`;
-    if (name !== spriteName) {
-      spriteName = name;
-      sprite.style.backgroundImage = `url(/pets/sir-commits/${name}-sheet.webp)`;
+    // Same plan reapplied (e.g. a repeated setState) must not restart it.
+    if (planKey === spritePlanKey && (reduceMotion || layerAnims.get(frontLayer).length)) return;
+    if (name === spriteName) {
+      // Same sheet, different loop/segment (sleep intro, wake): restart in place.
+      spritePlanKey = planKey;
+      planSheet(frontLayer, name, state, planKey);
+      return;
     }
-    // Same plan reapplied (e.g. a repeated setState) must not restart it;
-    // idle -> walk differs by segment, so it still switches.
-    if (planKey === spritePlanKey && spriteAnims.length) return;
-    spritePlanKey = planKey;
-    cancelSpriteAnims();
-    if (isSleepPlan) {
-      // Intro once (awake -> eyes closing), then ping-pong the droopy tail
-      // of the sheet; never snap back to frame 0.
-      const intro = animateSegment(0, 16, 1333, 16, { iterations: 1, fill: "forwards" });
-      if (intro) {
-        intro.onfinish = () => {
-          if (spritePlanKey !== planKey || body.dataset.state !== "sleep") return;
-          cancelSpriteAnims();
-          animateSegment(16, 49, 2750, 33, { alternate: true });
-        };
-      }
-    } else if (isWalkPlan) {
-      animateSegment(16, 32, 560, 16);
-    } else {
-      animateSegment(0, 49, 4083, 49);
+    showSpriteLayer(name, state, planKey);
+  }
+  // Sheets are only fetched when 3D is out, so a healthy pet never decodes them.
+  let spritesRequested = false;
+  function useSprites(reason) {
+    console.warn("Pet 3D unavailable, using the sprite fallback:", reason);
+    body.classList.remove("pet3d-on");
+    if (spritesRequested) {
+      applySprite(body.dataset.state);
+      return;
+    }
+    spritesRequested = true;
+    if (petManifest) spriteSheets = petModules.manifest.spriteSheets(petManifest, petChoice);
+    if (!spriteSheets.idle) petReady = true; // no sheets: the SVG is final
+    for (const [name, url] of Object.entries(spriteSheets)) {
+      const img = new Image();
+      img.onload = () => {
+        spriteAvailable.add(name);
+        if (spriteWanted === name || (name === "idle" && !spriteName)) applySprite(body.dataset.state);
+        if (name === "idle") petReady = true;
+      };
+      img.onerror = () => {
+        spriteFailed.add(name);
+        if (name === "idle") petReady = true; // the SVG is what he looks like now
+      };
+      img.src = url;
     }
   }
-  for (const name of ["idle", "wave", "jump", "sleep", "carry"]) {
-    const img = new Image();
-    img.onload = () => {
-      spriteAvailable.add(name);
-      if (spriteWanted === name || (name === "idle" && !spriteName)) applySprite(body.dataset.state);
-    };
-    img.onerror = () => spriteFailed.add(name);
-    img.src = `/pets/sir-commits/${name}-sheet.webp`;
+  function dropSprites() {
+    body.classList.remove("sprite-on");
+    delete body.dataset.sprite;
+    spriteName = null;
+    spritePlanKey = null;
+    cancelSpriteAnims();
+  }
+
+  // --- 3D pet --------------------------------------------------------------
+  function syncPaused() {
+    if (pet3d) pet3d.setPaused(power.isOff() || document.hidden);
+  }
+  document.addEventListener("visibilitychange", syncPaused);
+  window.addEventListener("resize", () => pet3d && pet3d.resize());
+  // A new display scale does not fire "resize" when the CSS size stays the same.
+  // Each query only matches one scale, so listen again for the next change.
+  (function watchScale() {
+    matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`).addEventListener("change", () => {
+      if (pet3d) pet3d.resize();
+      watchScale();
+    }, { once: true });
+  })();
+  function use3D(renderer) {
+    pet3d = renderer;
+    dropSprites();
+    body.classList.add("pet3d-on");
+    pet3d.face(roaming.dir);
+    pet3d.setState(body.dataset.state);
+    syncPaused();
+    petReady = true;
+    showPet(petChoice); // catch up with a choice made while 3D was not running
+  }
+  function nameHim(entry) {
+    petEntry = entry;
+    document.title = entry.name;
+    canvas.setAttribute("aria-label", `${entry.name}, ${entry.about || "your desktop pet"}`);
+  }
+  let petModules = null;
+  // Read-only view for checks: what is on screen, and what it costs.
+  window.__CW_PET_STATUS__ = () => ({
+    mode: pet3d ? "3d" : body.classList.contains("sprite-on") ? "sprite" : "svg",
+    pet: petEntry && petEntry.id,
+    ...(pet3d && pet3d.stats),
+  });
+  let petRequest = 0;
+  async function showPet(id) {
+    petChoice = id;
+    const request = ++petRequest; // also cancels a load that is still running
+    if (!pet3d) return; // use3D() picks the choice up
+    const entry = petModules.manifest.pickPet(petManifest, id);
+    if (entry === petEntry) return;
+    try {
+      await pet3d.setPet(entry, () => request === petRequest);
+      if (request === petRequest) nameHim(entry);
+    } catch (error) {
+      // The pet on screen stays; a broken model must not cost the user theirs.
+      console.warn(`Could not switch to ${entry.name}:`, error);
+    }
+  }
+  async function start3D() {
+    let renderer = null;
+    try {
+      // The manifest comes first: the sprite fallback needs it even when the
+      // renderer cannot load.
+      const rendererLoad = import("/pet3d/renderer.mjs");
+      rendererLoad.catch(() => {}); // reported by the await below
+      const manifest = await import("/pet3d/manifest.mjs");
+      petModules = { manifest };
+      petManifest = await manifest.loadManifest();
+      try {
+        petChoice = localStorage.getItem(manifest.PET_KEY);
+      } catch {
+        /* ignore */
+      }
+      const entry = manifest.pickPet(petManifest, petChoice);
+      const renderer3d = await rendererLoad;
+      const create = (pick) =>
+        renderer3d.createPetRenderer({
+          canvas,
+          entry: pick,
+          reducedMotion: reduceMotion,
+          onLost: () => {
+            // The GPU dropped the context (driver reset, sleep): sprites stand
+            // in until the browser hands it back.
+            pet3d = null;
+            useSprites("graphics context lost");
+          },
+          onRestored: () => renderer && use3D(renderer),
+        });
+      renderer = await create(entry);
+      nameHim(entry);
+      use3D(renderer);
+    } catch (error) {
+      useSprites(error);
+    }
   }
 
   let sleeping = false;
@@ -196,7 +371,9 @@
     if (sleeping && state !== "sleep") return;
     const stamp = ++stateRequest;
     body.dataset.state = state;
+    if (pet3d) pet3d.setState(state);
     applySprite(state);
+    if (revertAfterMs && pet3d) revertAfterMs = Math.max(revertAfterMs, pet3d.lengthOf(state));
     // Sprite clips loop over ~4s; let wave/jump play to the loop point
     // instead of cutting them off at the SVG-era sub-second durations.
     if (revertAfterMs && body.classList.contains("sprite-on") && (state === "wave" || state === "jump")) {
@@ -219,6 +396,10 @@
     const flipped = faceInitialized && body.classList.contains("face-left") !== left;
     body.classList.toggle("face-left", left);
     faceInitialized = true;
+    if (pet3d) {
+      pet3d.face(roaming.dir); // he turns around instead of flipping
+      return;
+    }
     if (!flipped || !sprite || !sprite.parentElement) return;
     const wrap = sprite.parentElement; // .bob-wrap
     wrap.classList.remove("turning");
@@ -231,7 +412,12 @@
   let bubbleTimer = null;
   function say(text, ms = 3200) {
     bubble.textContent = text;
-    bubble.classList.toggle("long", text.length > 34);
+    // Dragged partly off the screen, he still talks inside the visible part.
+    const left = screen.availLeft - window.screenX;
+    const right = window.screenX + window.innerWidth - screen.availLeft - screen.availWidth;
+    const inset = (over) => `${Math.round(Math.min(70, Math.max(0, over || 0))) + 6}px`;
+    bubbleAnchor.style.left = inset(left);
+    bubbleAnchor.style.right = inset(right);
     bubbleAnchor.classList.add("show");
     clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => bubbleAnchor.classList.remove("show"), ms);
@@ -288,6 +474,7 @@
 
   // Blink on a human-ish irregular beat (only matters when eyes are open).
   (function blink() {
+    if (reduceMotion) return;
     setTimeout(() => {
       body.classList.add("blink");
       setTimeout(() => body.classList.remove("blink"), 150);
@@ -297,19 +484,26 @@
 
   // --- Roaming: patrol the bottom of the screen, rest, nap ----------------
   const PHRASES = [
-    "off to patrol!",
-    "tiny paws, big goals",
+    "Off for a little walk",
+    "Small paws, big goals",
     "I believe in your streak",
-    "one more quest?",
-    "commits fear me",
-    "staying hydrated — you too",
-    "the tabs look lovely today",
-    "psst. click me for stats",
+    "One more commit?",
+    "No commit scares me",
+    "Water break? Me too",
+    "Your tabs look lovely today",
+    "Click me for your stats",
   ];
   let phraseAt = Date.now() + 30000;
   let firstRoam = true;
   function pickRoamAction(now) {
     faceDir();
+    if (reduceMotion) {
+      // No unprompted travel across the screen; he just sits with you.
+      roaming.mode = "idle";
+      roaming.until = now + 10000;
+      if (!sleeping) setState("idle");
+      return;
+    }
     // First outing is always a walk into the screen — no nap before the
     // user has seen him move at least once.
     const r = firstRoam ? 0 : Math.random();
@@ -360,7 +554,9 @@
   }
   async function roamStep(rafT) {
     const stamp = typeof rafT === "number" ? rafT : performance.now();
-    const dt = Math.min(0.1, Math.max(0, (stamp - lastRoamAt) / 1000));
+    // After a pause (see roamLoop) he sets off at normal pace, not with a leap.
+    const gap = Math.max(0, (stamp - lastRoamAt) / 1000);
+    const dt = gap > 0.15 ? 0.016 : Math.min(0.1, gap);
     lastRoamAt = stamp;
     if (roamingBusy) return;
     roamingBusy = true;
@@ -463,6 +659,11 @@
           const prevX = petPos ? petPos.x : null;
           const res = await bridge.movePet(intDx, intDy);
           if (res && typeof res.x === "number") petPos = res;
+          if (pet3d) {
+            // Step by what the window really moved so the paws stay planted.
+            const moved = bridge.isTauri && prevX !== null && petPos ? petPos.x - prevX : intDx;
+            pet3d.travel(moved / (window.devicePixelRatio || 1));
+          }
           if (prevX !== null && res && res.x === prevX && intDy === 0) {
             roaming.dir *= -1;
             moveAccX = 0;
@@ -488,9 +689,13 @@
       roamingBusy = false;
     }
   }
+  // Display-rate steps only while he travels; standing, a few checks a second
+  // are enough to notice when it is time to do something else.
   function roamLoop(t) {
     roamStep(t);
-    requestAnimationFrame(roamLoop);
+    const travelling = !sleeping && (wantSleep || (roamingEnabled && roaming.mode === "walk"));
+    if (travelling) requestAnimationFrame(roamLoop);
+    else setTimeout(() => requestAnimationFrame(roamLoop), 200);
   }
   requestAnimationFrame(roamLoop);
   faceDir();
@@ -498,8 +703,51 @@
   // --- Click vs drag, plus eyes that follow the cursor locally ------------
   let press = null;
   let dragging = false;
+  // A native drag can swallow mouse-up and send pointercancel on handover.
+  // Only browsers without native button state use the quiet-time fallback.
+  const DRAG_QUIET_MS = 4000;
+  let dragMovedAt = 0;
+  let dragTimer = null;
+  let nativeDrag = false;
+  function armDragEnd() {
+    clearTimeout(dragTimer);
+    dragTimer = setTimeout(() => dragging && dropPet(), DRAG_QUIET_MS);
+  }
+  function checkNativeDrop(activePress) {
+    dragTimer = setTimeout(async () => {
+      const down = await bridge.petPrimaryButtonDown().catch(() => null);
+      if (!dragging || press !== activePress) return;
+      if (down === true) checkNativeDrop(activePress);
+      else if (down === false) dropPet();
+      else {
+        nativeDrag = false;
+        armDragEnd();
+      }
+    }, 50);
+  }
+  function dropPet() {
+    clearTimeout(dragTimer);
+    dragging = false;
+    nativeDrag = false;
+    press = null;
+    petPos = null; // the drag moved the window; learn the new place
+    setState(baseState());
+    roaming.until = Date.now() + 2000;
+    armSleepTimer();
+  }
+  const tauriEvents = window.__TAURI__ && window.__TAURI__.event;
+  if (tauriEvents && tauriEvents.listen) {
+    tauriEvents
+      .listen("tauri://move", () => {
+        if (!dragging || nativeDrag) return;
+        dragMovedAt = performance.now();
+        armDragEnd();
+      }, { target: { kind: "Window", label: "pet" } })
+      .catch(() => {});
+  }
   zone.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    if (dragging) dropPet();
     press = { x: event.screenX, y: event.screenY, t: Date.now() };
     dragging = false;
     wake();
@@ -513,26 +761,26 @@
       const dy = Math.max(-1, Math.min(1, ((event.clientY - rect.top) / rect.height - 0.5) * 2));
       document.documentElement.style.setProperty("--look-x", `${(dx * 3).toFixed(1)}px`);
       document.documentElement.style.setProperty("--look-y", `${(dy * 2).toFixed(1)}px`);
+      if (pet3d) pet3d.lookAt(dx, dy);
     }
+    // The short grace skips stray events from the hand-over to the native drag.
+    if (dragging && !nativeDrag && event.buttons === 0 && performance.now() - dragMovedAt > 250) dropPet();
     if (!press || dragging) return;
     const moved = Math.hypot(event.screenX - press.x, event.screenY - press.y);
     if (moved > 7) {
       dragging = true;
+      nativeDrag = Boolean(bridge?.isTauri && bridge.petPrimaryButtonDown);
       setState("carry");
       if (bridge && bridge.startDrag) bridge.startDrag().catch(() => {});
-      setTimeout(() => {
-        if (dragging) {
-          dragging = false;
-          press = null;
-          setState(baseState());
-          roaming.until = Date.now() + 2000;
-        }
-      }, 4000);
+      dragMovedAt = performance.now();
+      if (nativeDrag) checkNativeDrop(press);
+      else armDragEnd();
     }
   });
   zone.addEventListener("pointerleave", () => {
     document.documentElement.style.setProperty("--look-x", "0px");
     document.documentElement.style.setProperty("--look-y", "0px");
+    if (pet3d) pet3d.lookAt(0, 0);
   });
   function releaseCapture(event) {
     try {
@@ -543,14 +791,17 @@
   }
   function endPress(event) {
     if (!press) return;
+    if (dragging) {
+      if (nativeDrag && event.type === "pointercancel") return;
+      dropPet();
+      releaseCapture(event);
+      return;
+    }
     const quick = Date.now() - press.t < 450;
-    const wasDragging = dragging;
     press = null;
-    dragging = false;
-    petPos = null; // position changed under the native drag; re-learn on next step
-    if (body.dataset.state === "carry") setState(baseState());
-    if (!wasDragging) roaming.until = Date.now() + 2500;
-    if (!wasDragging && quick && (event.type === "pointerup" || event.type === "click")) {
+    petPos = null;
+    roaming.until = Date.now() + 2500;
+    if (quick && (event.type === "pointerup" || event.type === "click")) {
       wake();
       setState("jump", 600);
       hush();
@@ -583,6 +834,8 @@
     }
   }
   let prev = null;
+  const GRADES = ["C", "C+", "B-", "B", "B+", "A-", "A", "A+", "S"];
+  const isHigher = (now, before) => GRADES.includes(before) && GRADES.indexOf(now) > GRADES.indexOf(before);
   async function refresh() {
     if (TEST_MODE) {
       // Keep prev fresh but let the showcase cycle drive states/bubbles.
@@ -605,19 +858,20 @@
     if (!name) {
       if (sleeping) return; // stay silent while he sleeps
       setState("wait", 2500);
-      say("Click me to set your @name", 4000);
+      say("Click me to set your username", 4000);
       return;
     }
     try {
       const data = await bridge.getJson(name);
       const rank = data.rank || {};
+      if (data.updating || !rank.level) return; // old or incomplete figures are no news
       const streak = data.streak || {};
       const recent = data.recent || {};
       const today = Number(recent.todayCount) || 0;
       const streakDays = Number(streak.currentStreak) || 0;
       const level = rank.level || "";
       const first = !prev;
-      const levelUp = Boolean(level && prev && level !== prev.level);
+      const levelUp = Boolean(prev && isHigher(level, prev.level));
 
       // While sleeping: track the numbers silently, except a rank level-up,
       // which wakes him first so the guard lets the celebration through.
@@ -628,18 +882,18 @@
       if (levelUp) {
         wake(); // also clears wantSleep if he was still settling into a nap
         setState("jump", 700);
-        say(`Level ${level}!`, 3600);
+        say(`You reached level ${level}`, 3600);
       } else if (!first && today > prev.today) {
         setState("jump", 600);
-        say(`+${today - prev.today} today — nice!`, 3200);
+        say(`+${today - prev.today} today. Nice work`, 3200);
       } else if (first && today > 0) {
         setState("wave", 1200);
-        say(`${today} today — looking sharp`, 3600);
+        say(`${today} today. Looking good`, 3600);
       } else if (today === 0 && streakDays > 0) {
         const hour = new Date().getHours();
         if (hour >= 18 || first) {
           setState("wave", 1200);
-          say(`Your ${streakDays}d streak is one commit away`, 4000);
+          say(`One commit keeps your ${streakDays}\u2011day streak going`, 4000);
         }
       } else if (!first && level) {
         setState("wave", 1000);
@@ -648,7 +902,7 @@
     } catch {
       if (sleeping) return;
       setState("wait", 2000);
-      say("Couldn't load — I'll retry", 3600);
+      say("Couldn't load your stats. I'll try again", 3600);
     }
   }
 
@@ -664,16 +918,16 @@
     const cycle = [
       () => {
         setState("wave", 4500);
-        say("Your 24 day streak is one commit away", 4200);
+        say("One commit keeps your 24\u2011day streak going", 4200);
       },
       () => {
         setState("jump", 3900);
-        say("+6 today — nice!", 3000);
+        say("+6 today. Nice work", 3000);
       },
       () => {
         // No auto-open: clicking him is the user's gesture, in test mode too.
         setState("jump", 1200);
-        say("click me for stats!", 3800);
+        say("Click me for your stats", 3800);
       },
       () => {
         roaming.dir = -1;
@@ -681,7 +935,7 @@
         roaming.mode = "walk";
         roaming.until = Date.now() + 7000;
         setState("walk");
-        say("off to patrol!", 3500);
+        say("Off for a little walk", 3500);
       },
       () => {
         roaming.mode = "idle";
@@ -690,11 +944,11 @@
       },
       () => {
         setState("carry", 4500);
-        say("being carried!", 3000);
+        say("Up we go", 3000);
       },
       () => {
         setState("wait", 4200);
-        say("click me to set your @name", 3800);
+        say("Click me to set your username", 3800);
       },
     ];
     const SLEEP_STEP = 4;
@@ -715,13 +969,14 @@
   }
 
   // Reveal only after layout + first paint are committed, so WebView2 never
-  // flashes its opaque backing window behind the sprite. Also give the idle
-  // sprite a brief chance to load so the first frame is the sprite, not a
+  // flashes its opaque backing window behind the pet. Also give the model (or
+  // its fallback) a brief chance to load so the first frame is final, not a
   // flash of SVG that then swaps (capped so a slow disk never hides him).
+  start3D();
   if (bridge && bridge.revealPet) {
     const revealWhenReady = async () => {
       const started = Date.now();
-      while (!spriteAvailable.has("idle") && !spriteFailed.has("idle") && Date.now() - started < 1500) {
+      while (!petReady && Date.now() - started < 1500) {
         await new Promise((r) => setTimeout(r, 50));
       }
       bridge.revealPet().catch(() => {});
