@@ -11,7 +11,7 @@ const version = require(path.join(root, "package.json")).version;
 const bundleDir = path.join(root, "src-tauri", "target", "release", "bundle", "nsis");
 const installer = `Commit Warrior_${version}_x64-setup.exe`;
 const signatureFile = `${installer}.sig`;
-const assetName = `Commit.Warrior_${version}_x64-setup.exe`;
+const assetName = "Commit-Warrior-Windows-x64-setup.exe";
 const signaturePath = path.join(bundleDir, signatureFile);
 
 if (!fs.existsSync(signaturePath)) {
@@ -36,7 +36,7 @@ const manifest = {
 const out = path.join(root, "src-tauri", "target", "release", "bundle", "latest.json");
 fs.writeFileSync(out, JSON.stringify(manifest, null, 2));
 
-// GitHub replaces spaces in asset names; keep the manifest URL identical.
+// The name the README links to and the manifest URL uses.
 fs.copyFileSync(path.join(bundleDir, installer), path.join(bundleDir, assetName));
 
 console.log(out);

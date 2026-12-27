@@ -1,5 +1,8 @@
 name: Release desktop app
 
+# A v* tag tests, builds and tries the Windows installer, then attaches it to a draft
+# release. A manual run does the same without a release; the installer is then kept with
+# the run. Publishing the draft is done by hand, after the Mac DMG is added.
 on:
   push:
     tags:
@@ -9,13 +12,19 @@ on:
 permissions:
   contents: write
 
+defaults:
+  run:
+    shell: bash
+
 env:
   TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+  INSTALLER: Commit-Warrior-Windows-x64-setup.exe
 
 jobs:
-  release:
+  windows:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -25,19 +34,82 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Check signing key
-        if: env.TAURI_SIGNING_PRIVATE_KEY == ''
-        run: Write-Host "::warning::TAURI_SIGNING_PRIVATE_KEY is not set; skipping the signed release."
+      - name: Read the version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version"
+            exit 1
+          fi
+          test -f "docs/releases/$version.md"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      - name: Build, sign and publish
-        if: env.TAURI_SIGNING_PRIVATE_KEY != ''
-        uses: tauri-apps/tauri-action@v0
+      - run: npm ci
+
+      - run: npm test
+
+      - run: cargo test --locked
+        working-directory: src-tauri
+
+      - name: Build the installer
+        working-directory: src-tauri
+        run: |
+          config='{}'
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::notice::No signing key: building without an in-app update."
+            config='{"bundle":{"createUpdaterArtifacts":false}}'
+          fi
+          echo "$config" > "$RUNNER_TEMP/release.json"
+          npx --yes @tauri-apps/cli@2 build --bundles nsis --config "$RUNNER_TEMP/release.json"
+          mkdir -p ../dist
+          cp "target/release/bundle/nsis/Commit Warrior_${VERSION}_x64-setup.exe" "../dist/$INSTALLER"
+
+      - name: Install it and start the app
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CW_WIDGET_OPEN: "3000"
+        run: |
+          $setup = Start-Process "dist/$env:INSTALLER" -ArgumentList "/S" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "The installer ended with $($setup.ExitCode)" }
+          $app = Start-Process "$env:LOCALAPPDATA/Commit Warrior/commit-warrior.exe" -PassThru
+          Start-Sleep 20
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app stopped by itself with $($app.ExitCode)" }
+          if ($app.MainWindowTitle -notlike "*Commit Warrior*") { throw "No window: '$($app.MainWindowTitle)'" }
+          Stop-Process -Id $app.Id
+
+      - name: Write the update manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            npm run release:manifest
+            cp src-tauri/target/release/bundle/latest.json dist/
+          else
+            # Installed apps read latest.json from the newest release. The previous one,
+            # unchanged, tells them there is no update; a missing one is an error.
+            gh release download --pattern latest.json --dir dist
+          fi
+
+      - uses: actions/upload-artifact@v4
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Commit Warrior ${{ github.ref_name }}"
-          releaseBody: "Install over the existing app. Commit Warrior will pick up future updates from inside the app."
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
+          name: windows
+          path: dist/
+          if-no-files-found: error
+
+      - name: Attach to a draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if ! draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            gh release create "$tag" --draft --verify-tag --title "Commit Warrior $VERSION" --notes-file "docs/releases/$VERSION.md"
+          elif [ "$draft" != true ]; then
+            echo "::error::$tag is already published"
+            exit 1
+          fi
+          gh release upload "$tag" "dist/$INSTALLER" dist/latest.json --clobber
+
+  # There is no Mac job: without a Developer ID certificate and notarization the DMG is
+  # built and tested on a Mac and added to the draft by hand.
