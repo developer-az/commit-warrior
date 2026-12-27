@@ -44,7 +44,8 @@ jobs:
           test -f "docs/releases/$version.md"
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      - run: npm ci
+      # The repository keeps no lockfile, so npm ci cannot be used.
+      - run: npm install
 
       - run: npm test
 
