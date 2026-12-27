@@ -1,6 +1,6 @@
 [package]
 name = "commit-warrior"
-version = "2.8.5"
+version = "3.0.0"
 description = "Commit Warrior desktop app — engineering activity profiles from public GitHub data"
 authors = ["Anthony Zhou"]
 license = "ISC"
@@ -27,7 +27,18 @@ regex = "1"
 window-vibrancy = "0.8"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAccessibility", "NSAccessibilityProtocols", "NSAppearance", "NSApplication", "NSAttributedString", "NSColor", "NSEvent", "NSFont", "NSFontDescriptor", "NSGraphics", "NSPanel", "NSResponder", "NSScreen", "NSStringDrawing", "NSTrackingArea", "NSView", "NSWindow", "NSWorkspace", "objc2-core-graphics", "objc2-core-foundation", "objc2-quartz-core"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["CFBase", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGColor", "CGPath"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSArray", "NSAttributedString", "NSDictionary", "NSGeometry", "NSNotification", "NSObject", "NSOperation", "NSProcessInfo", "NSString", "NSTimer", "NSValue", "block2", "objc2-core-foundation"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["CABase", "CAAnimation", "CAFrameRateRange", "CALayer", "CAMediaTiming", "CAMediaTimingFunction", "CAShapeLayer", "CATextLayer", "CATransaction", "objc2-core-foundation", "objc2-core-graphics"] }
+core-foundation = "0.10"
+core-graphics = "0.25"
 
 [profile.release]
 opt-level = 2
