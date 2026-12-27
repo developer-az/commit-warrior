@@ -1,6 +1,6 @@
 # Commit Warrior — desktop app (Rust + Tauri)
 
-The Windows app is a Tauri v2 shell around the same frontend used by the website (`public/`).
+The Windows and macOS apps use a Tauri v2 shell around the same frontend as the website (`public/`).
 The difference is the backend: instead of the Node/Express server, `src-tauri/src/` is a Rust
 implementation of the GitHub stats API, exposed to the webview as Tauri commands.
 
@@ -13,34 +13,45 @@ implementation of the GitHub stats API, exposed to the webview as Tauri commands
 - **Scales to widgets** — the command layer is the seam extra surfaces talk to; the cache
   and data model live in Rust, not in the webview.
 
-## Sir Commits (floating pet)
+## Desktop pet
 
-A small transparent always-on-top window (`public/pet.html`) perches above the user's
-tabs/apps, bottom-right by default. Drag him anywhere; click him and the widget opens
-anchored to his position (clamped to his monitor). He reacts to the same stats feed —
-jump on new contributions, wave on level-up or a streak at risk, sleep when ignored —
-and his cape follows the widget's accent gradient. Click-through outside the sprite is
-handled by a 20Hz cursor poll that ignores events over the window margins. The window
-must be revealed only after the webview's first paint (`reveal_pet`), and re-stripped
-after showing, or WebView2/DWM reattaches an opaque backing and caption frame.
-Toggle him from the tray ("Sir Commits") or the widget menu; `CW_PET=off` disables the
-startup reveal. `CW_PET_TEST=1` instead runs a showcase loop — every state, speech
-phrases, and roaming — for eyeballing behavior (click him to open the widget).
+Toggle **Desktop pet** from the tray or the widget menu. Choose Sir Commits (the
+kitten) or Captain Merge (the puppy) under **Character** in the widget menu. Drag
+the pet to move it, or click it to open the widget nearby. It reacts to GitHub
+activity.
 
-His primary look is a generated sprite take: sprite sheets in
-`public/pets/sir-commits/` (`idle`, `wave`, `jump`, `sleep`, `carry` — 49 frames
-@12fps in one 256px row, animated with CSS `steps()`) that `pet.js` preloads and
-swaps by state (`walk` reuses `idle` with a CSS bob and flip; `wait` reuses `wave`).
-Sheets replaced animated WebPs after their disposal flags left ghost frames stacked
-behind the moving sprite. A missing clip falls back to `idle`, and if no sprite
-loads at all the hand-drawn SVG underneath remains — which is also the
-`prefers-reduced-motion` presentation. Trade-off: sprite colors are baked in, so the
-cape no longer follows the accent pick and the eyes stop following the cursor.
-Source clips and the key pose live in `assets/pet-source/sir-commits/` (not shipped);
-rebuild with `node scripts/build-pet-sprites.mjs` (ffmpeg chroma-keys the magenta
-backdrop). New clips come from `scripts/gen-pet.mjs` / `gen-pet-actions.mjs` via the
-Higgsfield API using `HF_CREDENTIALS` in a gitignored `.env.local` — credentials are
-build-time only and never ship in the app.
+Both platforms use the renderer and actions in `public/pet3d/`, the bundled Three.js
+build in `public/vendor/`, and the catalogue and GLB models in `public/pets/`; rebuild
+the models with `node scripts/build-pet-models.mjs` from the repository root. See
+[Adding a pet](../docs/adding-a-pet.md) for the recipe and catalogue format.
+
+**macOS** (`src/pet.rs`): nothing is rendered while he is on screen.
+
+- The first time a pet is shown, a hidden page (`pet-bake.html`) renders every action
+  into frames in about two seconds and closes. The compressed frames (about 40 MB per
+  pet) stay in the cache folder, under a name made from everything that affects them.
+- A clip is one Core Animation keyframe animation over a sheet of frames. The app sleeps
+  until the clip ends. A walk is the same plus a position animation, two Retina pixels
+  per frame, so paws stay planted. The window is widened for the walk and never moved.
+- AppKit only sends clicks for pixels he covers, so the cursor is never polled. Do not
+  set `ignoresMouseEvents` on his window: that switches the per-pixel check off.
+- Settings (on, roaming, pet, username, spot) are in `pet.json` in the app data folder,
+  because no page may be open to read local storage. Pages send changes with `pet_sync`.
+- `CW_PET=off` starts without him. `CW_PET_HOLD=walk`, `rest`, `sleep` or `show` keeps
+  one state going, for measuring or for looking at every action.
+
+**Windows**: a transparent window with a page (`public/pet.html`, `pet.js`) that draws
+him live. If 3D is unavailable, it uses the bundled fallback art. `CW_PET=off` disables
+startup reveal; `CW_PET_TEST=1` runs a showcase.
+
+## Loading a profile
+
+`github.rs` keeps one record per profile for all windows and the pet. A lookup that
+fails is `null`, never 0, and a result with a missing figure never replaces a complete
+one: the last complete result stays on screen with its own date (`updating: true`,
+`retryInMs`) and is asked for again when GitHub's headers allow it. With no complete
+result yet there is no rank. Complete results are saved in `profiles/` in the app data
+folder. One load takes 8 searches, because GitHub allows 10 a minute without a token.
 
 ## Floating widget
 
@@ -48,11 +59,14 @@ A frameless, always-on-top mini window (`public/widget.html`) shows rank, score,
 streak, today's contributions and all-time commits. Toggle it from the system tray (left
 click or the "Toggle widget" menu item) or from the **Widget** button in the main app.
 It reads the last loaded username from local storage, accepts a new one, and refreshes
-every 60 seconds.
+every 60 seconds while visible. On macOS its page is only loaded while the widget is in
+use and is let go after three minutes hidden.
 
 ### The glass
 
-The card draws its own material: a tinted translucent background, a hairline edge and a
+On macOS the material is AppKit's. Clear adds a light veil in CSS (`--clear-glass`), because
+AppKit's clear glass alone is too see-through for text over a busy wallpaper. Elsewhere
+the card draws its own material: a tinted translucent background, a hairline edge and a
 fine grain, over a window whose background is fully transparent. The window is clipped
 with `SetWindowRgn` to the same rounded shape the CSS card draws, so the corners are real
 holes rather than dark triangles. Three details are load-bearing:
@@ -87,15 +101,16 @@ sheet behind a transparent, region-clipped window. The widget therefore defaults
 
 ## Build
 
-Requires Rust (1.88+) and the WebView2 runtime (present on Windows 10/11).
+Requires Rust (1.88+), and on Windows the WebView2 runtime (present on Windows 10/11).
 
 ```powershell
 cargo install tauri-cli --version "^2"   # once
 cargo tauri dev                           # debug window
-cargo tauri build                         # NSIS installer + unpacked exe
+cargo tauri build --config local.json     # NSIS installer + unpacked exe
 ```
 
-Artifacts land in `target/release/bundle/`.
+`local.json` holds `{"bundle":{"createUpdaterArtifacts":false}}`; without it the build ends in
+an error unless the signing key is set. Artifacts land in `target/release/bundle/`.
 
 ## In-app updates
 
@@ -104,17 +119,32 @@ The app uses `tauri-plugin-updater` and checks the latest release manifest at
 When a newer signed build exists, the main window shows an update banner; installing
 replaces the current NSIS install in place and relaunches.
 
-Build a signed release with the private key outside the repo:
+An update must be signed with the key that matches `pubkey` in `tauri.conf.json`. A
+release without a signed build therefore carries the previous `latest.json` unchanged:
+installed apps then see no update. A release without that file gives them an error.
+The manifest has no Mac entry, so the Mac app does not update itself.
 
-```powershell
-$env:TAURI_SIGNING_PRIVATE_KEY = "$env:USERPROFILE\.tauri\commit-warrior.key"
-cargo tauri build
-npm run release:manifest
-```
+## Releasing
 
-Upload both the installer and `target/release/bundle/latest.json` to the GitHub release.
-The CI workflow does this automatically when a `v*` tag is pushed, using the
-`TAURI_SIGNING_PRIVATE_KEY` repository secret.
+1. Set the version in `package.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock`,
+   and write `docs/releases/<version>.md`.
+2. On an Apple silicon Mac, build and test the DMG, and copy it to
+   `Commit-Warrior-macOS-arm64.dmg`:
+
+   ```bash
+   RUSTFLAGS="--remap-path-prefix=$HOME=/build" cargo tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+   ```
+
+   The flag keeps your home folder's name out of the app.
+3. Push `main`, then a `v<version>` tag. `.github/workflows/release.yml` runs all tests on
+   Windows, builds the installer, installs and starts it, and attaches
+   `Commit-Warrior-Windows-x64-setup.exe` and `latest.json` to a draft release. Any failure
+   fails the run. Started by hand, it does the same without a release.
+4. Add the DMG to the draft with `gh release upload`, check it and publish it.
+
+With the repository secret `TAURI_SIGNING_PRIVATE_KEY` (and its password) the workflow also
+signs the installer and writes a new `latest.json`. The README links to the two file names
+above, so they must not change.
 
 ## Environment
 

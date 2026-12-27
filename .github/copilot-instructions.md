@@ -8,7 +8,7 @@ Commit Warrior is a **Node/Express web app** that generates GitHub README stats.
 
 ### Bootstrap and Dependencies
 - Install dependencies: `npm install` — takes ~5–15 seconds. NEVER CANCEL.
-- Single runtime dependency: `express`
+- Runtime dependencies: `express` for the site, `@higgsfield/client` for the pet art scripts
 - Node **18+** required (`fetch`, `node:test`)
 
 ### Run / Test
@@ -47,8 +47,12 @@ GET /api/stats?username=USER&theme=default&show_icons=true
 GET /api/top-langs?username=USER&layout=compact&theme=default
 GET /api/streak?username=USER&theme=default
 GET /api/graph?username=USER&theme=default
+GET /api/graph?username=USER&theme=default&months=3
+GET /api/activity?username=USER&theme=default&months=3
 GET /api/json?username=USER
 ```
+
+The contribution graph defaults to 12 months. `months=3` shows the last 13 calendar week columns. The activity graph takes the same parameter and shows its last 13 weeks.
 
 SVG responses use `Content-Type: image/svg+xml` and `Cache-Control: public, max-age=1800`.
 
