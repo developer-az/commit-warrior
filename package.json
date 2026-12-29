@@ -1,6 +1,6 @@
 {
   "name": "commit-warrior",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Activity profiles from public GitHub data: website, README cards, and an app for Mac and Windows",
   "main": "server.js",
   "scripts": {
