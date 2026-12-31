@@ -21,6 +21,7 @@ function build(source, files, ...args) {
 build("assets/icon/app-icon.svg", [
   ["icon.icns", join(out, "icon.icns")],
   ["icon.png", join(out, "icon.png")],
+  ["128x128.png", join(root, "public/brand.png")],
 ]);
 build("public/favicon.svg", [
   ["icon.ico", join(out, "icon.ico")],
