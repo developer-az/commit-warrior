@@ -445,6 +445,21 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 .download-pet-art { display: flex; align-items: end; justify-content: center; margin-bottom: 4px; }
 .download-pets p { margin: 8px 0 0; color: var(--muted); }
 
+@media (prefers-reduced-motion: no-preference) {
+  .download-pet-art img { transform-origin: center bottom; }
+  .download-pets summary:is(:hover, :focus-visible) img {
+    animation: pet-greeting 550ms ease-in-out;
+  }
+  .download-pets summary:is(:hover, :focus-visible) img + img {
+    animation-delay: 90ms;
+  }
+}
+
+@keyframes pet-greeting {
+  35% { transform: translateY(-8px) rotate(-7deg); }
+  65% { transform: translateY(-3px) rotate(5deg); }
+}
+
 .footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-block: 28px 36px; color: var(--muted); font-size: 13px; }
 
 @media (max-width: 940px) {

@@ -914,7 +914,7 @@
       } catch {
         /* storage may be unavailable; the widget still accepts a username */
       }
-      document.getElementById("widget-btn").hidden = false;
+      document.getElementById("widget-btn").hidden = !window.__CW_BRIDGE__.isTauri;
       const avatar = document.getElementById("avatar");
       avatar.src = data.avatarUrl || "";
       avatar.alt = `${data.login} avatar`;
