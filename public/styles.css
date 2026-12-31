@@ -143,7 +143,7 @@ main,
   text-decoration: none;
   border-radius: 8px;
 }
-.brand-mark img { display: block; width: 26px; height: 26px; }
+.brand-mark img { display: block; }
 
 .topnav { display: flex; align-items: center; gap: 8px; }
 
@@ -427,6 +427,24 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 }
 .copy-btn.copied { color: var(--data); }
 
+.desktop-downloads {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 210px);
+  align-items: start;
+  gap: 20px;
+  margin-top: 24px;
+  scroll-margin-top: 72px;
+}
+.desktop-downloads h2 { margin: 0; font-size: 20px; }
+.download-links { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 12px; }
+.download-links a { min-height: 44px; }
+.download-notes, .download-pets { font-size: 13px; }
+.download-notes { color: var(--muted); }
+.download-pets { padding: 8px 12px 12px; border-radius: 16px; background: var(--fill); }
+.download-pets summary { text-align: center; cursor: pointer; font-weight: 600; }
+.download-pet-art { display: flex; align-items: end; justify-content: center; margin-bottom: 4px; }
+.download-pets p { margin: 8px 0 0; color: var(--muted); }
+
 .footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-block: 28px 36px; color: var(--muted); font-size: 13px; }
 
 @media (max-width: 940px) {
@@ -443,6 +461,10 @@ input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var
 }
 
 @media (max-width: 520px) {
+  .topbar { gap: 8px; }
+  .topnav .gh-link[aria-label] span { display: none; }
+  .desktop-downloads { grid-template-columns: 1fr; }
+  .download-pets { justify-self: end; max-width: 210px; }
   .topbar, main, .footer { padding-inline: 16px; }
   .hero-form button { width: 100%; }
   .kpi-grid { --cols: 2; }
